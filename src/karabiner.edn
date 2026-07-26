@@ -390,8 +390,10 @@
        [:!Scomma  ["dedent-pending" 1] ["vim-mode" 1]]  ;; < starts <<
 
        ;; ── Page scroll ─────────────────────────────────────────
-       [:!Tf :page_down ["vim-mode" 1]]      ;; ^f → page down
-       [:!Tb :page_up   ["vim-mode" 1]]      ;; ^b → page up
+       [:!Tf ["/opt/homebrew/bin/hs -c 'viScrollPageDown()'"] ["vim-mode" 1]]  ;; ^f → page down (full)
+       [:!Tb ["/opt/homebrew/bin/hs -c 'viScrollPageUp()'"]   ["vim-mode" 1]]  ;; ^b → page up (full)
+       [:!Td ["/opt/homebrew/bin/hs -c 'viScrollHalfDown()'"] ["vim-mode" 1]]  ;; ^d → scroll down half page
+       [:!Tu ["/opt/homebrew/bin/hs -c 'viScrollHalfUp()'"]   ["vim-mode" 1]]  ;; ^u → scroll up half page
 
        ;; ── Paste ───────────────────────────────────────────────
        ;; Both p and P go through Hammerspoon so viPaste/viPasteBefore can

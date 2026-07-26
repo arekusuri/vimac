@@ -1,4 +1,4 @@
--- commands/cmd_0_crat.lua — vim `0` and `^` line-start motions
+-- commands/cmd_0_caret.lua — vim `0` and `^` line-start motions
 --   0  (viGoToBOL)       → first character of the line
 --   ^  (viGoToFirstNonWS) → first non-whitespace character of the line
 

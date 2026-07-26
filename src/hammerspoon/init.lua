@@ -9,14 +9,15 @@ require("shapes/cursor")     -- block cursor + normalizeViCursor
 require("visual_line")   -- vlClearState / viEnterVisualLine / _visualLineKJTap
 require("session_state") -- per-window state, watchers, idle, viToggleForWindow
 require("mode")          -- viEnterNormal / viEnterInsert / viEnterAppend / viEnterVisual / viKill
-require("commands/cmd_0_crat") -- viGoToBOL (0) / viGoToFirstNonWS (^)
+require("commands/cmd_0_caret") -- viGoToBOL (0) / viGoToFirstNonWS (^)
 require("commands/cmd_b")      -- viWordBack (b)
 require("commands/cmd_J")      -- viJoinLines (J)
 require("commands/cmd_d")    -- viDeleteLine / dw / de / D / dG / dgg
 require("commands/cmd_y_p")  -- viYankLine / viVisualYank / viPaste / viPasteBefore
 require("visual")        -- viVisualUpper / Lower / ToggleCase / viToggleCaseChar
-require("search")        -- viSearchWordUnderCursor / viOpenSearchBackward / n / N
-require("number")        -- viIncrementNumber / viDecrementNumber
+require("commands/cmd_asterisk_questionmark") -- viSearchWordUnderCursor (*) / viOpenSearchBackward (?) / n / N
+require("commands/cmd_ctrl_f_b_d_u")         -- viScrollPageDown/Up (^f/^b) / viScrollHalfDown/Up (^d/^u)
+require("commands/cmd_ctrl_a_x") -- viIncrementNumber (^a) / viDecrementNumber (^x)
 require("eol_guard")     -- _eolGuard + _upDownTap
 
 -- ── Startup: hard-reset all Karabiner vi variables to safe defaults ───────────

@@ -1,4 +1,4 @@
--- number.lua — ctrl+a / ctrl+x: increment / decrement number under cursor.
+-- commands/cmd_ctrl_a_x.lua — ctrl+a / ctrl+x: increment / decrement number under cursor.
 -- Supports decimal (including negative) and hex (0x/0X with case + zero-padding).
 -- Cursor lands on the LAST digit of the new number (standard Vim behaviour).
 

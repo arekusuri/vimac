@@ -1,4 +1,4 @@
--- search.lua — search operations: * / ? / n / N
+-- commands/cmd_asterisk_questionmark.lua — search operations: * / ? / n / N
 -- _searchDirection remembers whether the last search was / or * (forward) vs ? (backward).
 -- viSearchNext / viSearchPrev flip cmd+g / cmd+shift+g accordingly.
 
