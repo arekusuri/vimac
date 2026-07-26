@@ -7,7 +7,7 @@ require("core")          -- shared globals, vlog, setKaraVars, AX helpers
 require("shapes/statusbar")  -- showModeBadge / hideModeBadge / showViOffBadge
 require("shapes/cursor")     -- block cursor + normalizeViCursor
 require("visual_line")   -- vlClearState / viEnterVisualLine / _visualLineKJTap
-require("window")        -- per-window state, watchers, idle, viToggleForWindow
+require("session_state") -- per-window state, watchers, idle, viToggleForWindow
 require("mode")          -- viEnterNormal / viEnterInsert / viEnterAppend / viEnterVisual / viKill
 require("motion")              -- viGoToBOL / viGoToFirstNonWS
 require("commands/cmd_b")      -- viWordBack (b)

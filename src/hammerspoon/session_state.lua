@@ -1,5 +1,5 @@
--- window.lua — per-window vi state, app/window watchers, idle auto-exit,
---              viToggleForWindow (cmd+esc handler).
+-- session_state.lua — per-window vi state, app/window watchers, idle auto-exit,
+--                     viToggleForWindow (cmd+esc handler).
 
 -- ── Idle auto-exit ────────────────────────────────────────────────────────────
 -- If vi mode is active and no key is pressed for _IDLE_SECS seconds, vimac
