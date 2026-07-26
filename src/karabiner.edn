@@ -403,6 +403,13 @@
       [:u   [:!Cz  "/opt/homebrew/bin/hs -c 'viNudgeCursor()'"] ["vim-mode" 1]]  ;; u  → undo + fix block position
       [:!Tr [:!CSz "/opt/homebrew/bin/hs -c 'viNudgeCursor()'"] ["vim-mode" 1]]  ;; ^r → redo + fix block position
 
+      ;; ── ctrl+a / ctrl+x → increment / decrement number ────────
+      ;; Finds the first number at or after the cursor on the current line
+      ;; and adds/subtracts 1 (matching vim ctrl+a / ctrl+x semantics).
+      ;; Supports decimal (incl. negative) and hex (0x prefix).
+      [:!Ta ["/opt/homebrew/bin/hs -c 'viIncrementNumber()'"] ["vim-mode" 1]]  ;; ^a → +1
+      [:!Tx ["/opt/homebrew/bin/hs -c 'viDecrementNumber()'"] ["vim-mode" 1]]  ;; ^x → -1
+
       ;; ── ~ → toggle case of char under block cursor ──────────────
       ;; Calls viToggleCaseChar() which replaces the char and advances cursor.
       [:!Sgrave_accent_and_tilde ["/opt/homebrew/bin/hs -c 'viToggleCaseChar()'"] ["vim-mode" 1]]

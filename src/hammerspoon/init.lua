@@ -38,9 +38,14 @@ local _AX_BLIND_APPS = {
   ["com.sublimetext.4"] = true,   -- Sublime Text: custom GPU renderer, no AX text
   ["com.sublimetext.3"] = true,
 }
+
+-- ── Hot-path caches (updated on window focus) ─────────────────────────────────
+-- Avoids IPC calls to macOS window-server on every keypress / arrow event.
+local _viEnabledNow    = false   -- is vi currently enabled for the focused window?
+local _focusedBundleId = ""      -- bundle ID of frontmost app
+
 local function _skipAXLinePath()
-  local app = hs.application.frontmostApplication()
-  return app and _AX_LINE_SKIP_APPS[app:bundleID()] or false
+  return _AX_LINE_SKIP_APPS[_focusedBundleId] or false
 end
 
 -- Tracks the last AX element that held focus while in INSERT mode.
@@ -56,7 +61,7 @@ local _viAlert = nil
 local _skipNextRight = 0
 local function internalRight()
   _skipNextRight = _skipNextRight + 1
-  hs.eventtap.keyStroke({}, "right", 500)
+  hs.eventtap.keyStroke({}, "right", 10)
 end
 
 -- ─── Per-window vi state ──────────────────────────────────────────────────────
@@ -176,6 +181,7 @@ end
 local function applyWinViState(winId)
   -- nil entry = default off
   local st = _winVi[winId] or {enabled=false, mode="normal"}
+  _viEnabledNow = st.enabled   -- keep hot-path cache in sync
   if st.enabled then
     -- Cancel any pending VI OFF auto-hide timer
     if _badgeOffTimer then _badgeOffTimer:stop(); _badgeOffTimer = nil end
@@ -248,10 +254,10 @@ function viToggleForWindow()
   _winVi[winId] = st
 
   vlog("viToggleForWindow enabled=" .. tostring(st.enabled) .. " winId=" .. tostring(winId))
-  applyWinViState(winId)
+  applyWinViState(winId)   -- also updates _viEnabledNow
 
-  -- Idle timer: start when vi turns on, cancel when it turns off.
-  if st.enabled then _resetIdleTimer() else _stopIdleTimer() end
+  -- Idle watch: start when vi turns on, cancel when it turns off.
+  if st.enabled then _startIdleWatch() else _stopIdleWatch() end
 
   -- When enabling vi, the block cursor requires a live AX cursor position.
   -- cmd+esc can transiently disrupt AX focus for longer than the 30 ms delay
@@ -282,40 +288,54 @@ end
 -- ── Idle auto-exit ───────────────────────────────────────────────────────────
 -- If vi mode is active and no key is pressed for _IDLE_SECS seconds, vimac
 -- automatically disables itself for the current window (same as cmd+esc).
-local _IDLE_SECS  = 120   -- 2 minutes
-local _idleTimer  = nil
+local _IDLE_SECS        = 120   -- 2 minutes
+local _lastActivityTime = 0     -- hs.timer.secondsSinceEpoch() of last keypress
+local _idleWatcher      = nil   -- single timer, rescheduled instead of recreated
 
-local function _stopIdleTimer()
-  if _idleTimer then _idleTimer:stop(); _idleTimer = nil end
+local function _idleExitVi()
+  local win   = hs.window.focusedWindow()
+  local winId = win and win:id()
+  if not (winId and _winVi[winId] and _winVi[winId].enabled) then return end
+  _winVi[winId] = {enabled=false, mode="normal"}
+  _viEnabledNow = false
+  setKaraVars({["vi-disabled"]=1,["vim-mode"]=0,["visual-mode"]=0,
+               ["d-pending"]=0,["y-pending"]=0,["g-pending"]=0,
+               ["dg-pending"]=0,["indent-pending"]=0,["dedent-pending"]=0})
+  _inVimMode = false
+  _visualLineMode = false
+  vlClearState()
+  showViOffBadge()
+  hideBlockCursor()
 end
 
-local function _resetIdleTimer()
-  _stopIdleTimer()
-  _idleTimer = hs.timer.doAfter(_IDLE_SECS, function()
-    _idleTimer = nil
-    local win   = hs.window.focusedWindow()
-    local winId = win and win:id()
-    if not (winId and _winVi[winId] and _winVi[winId].enabled) then return end
-    -- Deactivate vi for this window — same effect as pressing cmd+esc to toggle off.
-    _winVi[winId] = {enabled=false, mode="normal"}
-    setKaraVars({["vi-disabled"]=1,["vim-mode"]=0,["visual-mode"]=0,
-                 ["d-pending"]=0,["y-pending"]=0,["g-pending"]=0,
-                 ["dg-pending"]=0,["indent-pending"]=0,["dedent-pending"]=0})
-    _inVimMode = false
-    _visualLineMode = false
-    vlClearState()
-    showViOffBadge()
-    hideBlockCursor()
+local function _scheduleIdleCheck(afterSecs)
+  if _idleWatcher then _idleWatcher:stop() end
+  _idleWatcher = hs.timer.doAfter(math.max(afterSecs, 1), function()
+    _idleWatcher = nil
+    if not _viEnabledNow then return end
+    local elapsed = hs.timer.secondsSinceEpoch() - _lastActivityTime
+    if elapsed >= _IDLE_SECS then
+      _idleExitVi()
+    else
+      _scheduleIdleCheck(_IDLE_SECS - elapsed)  -- user was active; try again later
+    end
   end)
 end
 
--- Lightweight tap: resets the timer on any keypress while vi is active.
--- Always returns false (never consumes events).
+local function _startIdleWatch()
+  _lastActivityTime = hs.timer.secondsSinceEpoch()
+  _scheduleIdleCheck(_IDLE_SECS)
+end
+
+local function _stopIdleWatch()
+  if _idleWatcher then _idleWatcher:stop(); _idleWatcher = nil end
+end
+
+-- Lightweight tap: records last-activity timestamp on any keypress while vi is
+-- active.  Pure number assignment — no IPC, no timer object creation.
 _idleKeyTap = hs.eventtap.new({hs.eventtap.event.types.keyDown}, function(_)
-  local win   = hs.window.focusedWindow()
-  local winId = win and win:id()
-  if winId and _winVi[winId] and _winVi[winId].enabled then
-    _resetIdleTimer()
+  if _viEnabledNow then
+    _lastActivityTime = hs.timer.secondsSinceEpoch()
   end
   return false
 end)
@@ -340,17 +360,23 @@ local function onWindowFocus(win)
     _winVi[_prevWinId] = prev
   end
   _prevWinId = newId
+  -- Update hot-path caches before applyWinViState so taps see the right values.
+  local focusedApp = win:application()
+  _focusedBundleId = focusedApp and focusedApp:bundleID() or ""
   applyWinViState(newId)
-  -- Idle timer: start/reset when entering a vi-enabled window, stop otherwise.
+  -- Idle watch: run only while in a vi-enabled window.
   local st = _winVi[newId] or {enabled=false}
-  if st.enabled then _resetIdleTimer() else _stopIdleTimer() end
+  if st.enabled then _startIdleWatch() else _stopIdleWatch() end
 end
 
 -- ── App-level watcher (immediate, no init delay) ────────────────────────────
 -- Fires the moment you switch apps. Catches the common case (Chrome ↔ VS Code)
 -- without waiting for hs.window.filter to finish its startup scan.
-_appWatcher = hs.application.watcher.new(function(_, event, _)
+_appWatcher = hs.application.watcher.new(function(_, event, app)
   if event == hs.application.watcher.activated then
+    -- Update bundle ID cache immediately (before the 20 ms onWindowFocus delay)
+    -- so _eolGuard and _idleKeyTap see the right app during the transition.
+    if app then _focusedBundleId = app:bundleID() or "" end
     hs.timer.doAfter(0.02, function()
       onWindowFocus(hs.window.focusedWindow())
     end)
@@ -509,6 +535,9 @@ local _vl_cursorLineStart = nil
 local _vl_cursorLineEnd   = nil
 local _vlLineCount  = 1    -- total lines in current VL selection (≥ 1)
 local _vlKbFallback = false -- set true once AX write is silently ignored
+-- Counter that lets re-injected shift+up/down (browser whole-line sequences) bypass
+-- the _visualLineKJTap without recursing.
+local _vlBrowserSkipKeys = 0
 
 -- Helpers shared by viEnterVisualLine and the k/j tap.
 -- Max chars scanned per line-boundary search.  At 1–5 ms/AX-call a 2 000-char
@@ -540,7 +569,10 @@ local function vlApplySelection(el)
   if _vl_anchorLineStart == nil then return end
   local topStart = math.min(_vl_anchorLineStart, _vl_cursorLineStart)
   local botEnd   = math.max(_vl_anchorLineEnd,   _vl_cursorLineEnd)
-  local len = botEnd - topStart
+  -- Include the \n at botEnd so the selection covers COMPLETE lines.
+  -- vlLineEnd returns the position of the \n (or EOD); +1 includes it.
+  -- At EOD (no trailing \n), AX clamps the length silently — safe to over-ask.
+  local len = (botEnd + 1) - topStart
   vlog(string.format("vlApplySelection: loc=%d len=%d (anchor=%d..%d cursor=%d..%d)",
        topStart, len,
        _vl_anchorLineStart, _vl_anchorLineEnd,
@@ -548,19 +580,18 @@ local function vlApplySelection(el)
 
   if not _vlKbFallback then
     -- Primary: AX write.  Fast and exact — works for most apps.
+    -- We trust pcall success without a readback check: AX writes in Electron/VS Code
+    -- are asynchronous, so an immediate readback returns the stale pre-write value and
+    -- would trigger a false fallback.  A pcall error (not just a nil return) means the
+    -- write was genuinely rejected (read-only element, unsupported attribute, etc.).
     local ok = pcall(el.setAttributeValue, el, "AXSelectedTextRange",
         {location = topStart, length = len})
     if ok then
-      -- Verify the write took effect (some apps — e.g. Chrome contenteditable —
-      -- accept the call without error but don't update their visual selection).
-      local rb = el:attributeValue("AXSelectedTextRange")
-      if rb and rb.location == topStart and rb.length == len then
-        vlog("vlApplySelection: AX write verified ✓")
-        return   -- success
-      end
+      vlog("vlApplySelection: AX write accepted ✓")
+      return
     end
-    -- AX write silently ignored — switch to keyboard-event fallback for this session.
-    vlog("vlApplySelection: AX write NOT effective, switching to keyboard fallback")
+    -- pcall raised an error → write genuinely rejected → fall back to keyboard events.
+    vlog("vlApplySelection: AX write raised error, switching to keyboard fallback")
     _vlKbFallback = true
   end
 
@@ -594,6 +625,7 @@ vlClearState = function()  -- assigns into the forward-declared upvalue (line ~2
   _vl_cursorLineStart = nil; _vl_cursorLineEnd   = nil
   _vlLineCount  = 1
   _vlKbFallback = false   -- re-probe AX write on next V session
+  _vlBrowserSkipKeys = 0  -- discard any pending passthrough tokens
 end
 
 -- ── viEnterVisualLine ─────────────────────────────────────────────────────────
@@ -607,6 +639,14 @@ function viEnterVisualLine()
   vlClearState()   -- discard any stale anchor/cursor state from a prior V session
   showModeBadge("VISUAL LINE", {red=0.1, green=0.35, blue=0.8, alpha=0.9})
   hideBlockCursor()
+
+  -- Browser fallback: AXStringForRange can't scan line boundaries in Chrome/GDocs.
+  -- Select the current line with cmd+left → cmd+shift+right (no j/k extension).
+  if _AX_LINE_SKIP_APPS[_focusedBundleId] then
+    hs.eventtap.keyStroke({"cmd"}, "left", 0)           -- go to BOL
+    hs.eventtap.keyStroke({"cmd","shift"}, "right", 0)  -- select to EOL
+    return
+  end
 
   local function _initVL()
     local sys = hs.axuielement.systemWideElement()
@@ -648,6 +688,8 @@ end
 
 function viKill()
   _inVimMode = false
+  _viEnabledNow = false
+  _stopIdleWatch()
   showViOffBadge()
   hideBlockCursor()
   local win = hs.window.focusedWindow()
@@ -901,7 +943,7 @@ local function drawBlock(b)
       frame            = { x = "0%", y = "0%", w = "100%", h = "100%" },
       fillColor        = { red = 0.0, green = 0.4, blue = 1.0, alpha = 0.35 },
       strokeColor      = { red = 0.0, green = 0.4, blue = 1.0, alpha = 1.0 },
-      strokeWidth      = 4,
+      strokeWidth      = 2,
       roundedRectRadii = { xRadius = 1, yRadius = 1 },
     })
     -- Thicker right border drawn as a separate line on top of the rectangle.
@@ -1012,6 +1054,13 @@ end
 
 -- 0: move block to the very first character of the line (column 0).
 function viGoToBOL()
+  -- Browser fallback: AXStringForRange doesn't work in Chrome/GDocs.
+  -- cmd+left is the standard macOS "go to beginning of line" shortcut.
+  if _AX_LINE_SKIP_APPS[_focusedBundleId] then
+    hs.eventtap.keyStroke({"cmd"}, "left", 0)
+    hs.timer.doAfter(0.05, function() normalizeViCursor(); showBlockCursor() end)
+    return
+  end
   local sys = hs.axuielement.systemWideElement()
   local el  = sys and sys:attributeValue("AXFocusedUIElement")
   local sel = el  and el:attributeValue("AXSelectedTextRange")
@@ -1025,10 +1074,12 @@ end
 
 -- ^: move block to the first non-whitespace character on the line.
 function viGoToFirstNonWS()
-  local sys = hs.axuielement.systemWideElement()
-  local el  = sys and sys:attributeValue("AXFocusedUIElement")
-  local sel = el  and el:attributeValue("AXSelectedTextRange")
-  if not (el and sel) then return end
+  -- Browser fallback: can't read chars via AX, approximate with cmd+left (BOL).
+  if _AX_LINE_SKIP_APPS[_focusedBundleId] then
+    hs.eventtap.keyStroke({"cmd"}, "left", 0)
+    hs.timer.doAfter(0.05, function() normalizeViCursor(); showBlockCursor() end)
+    return
+  end
   local ls = findLineStart(el, sel.location)
   -- Scan forward past spaces/tabs
   local target = ls
@@ -1253,6 +1304,30 @@ function viWordBack()
   --   · In middle of a word  → go to START of current word
   --   · At start of a word   → skip whitespace backward, go to START of previous word
   -- Both letter-runs AND symbol-runs count as words.
+
+  -- Browser fallback: AXStringForRange unavailable — use opt+left (word-back).
+  -- After opt+left, check how far the cursor moved:
+  --   · Moved > 1: landed at start of multi-char word → nudge right so block
+  --     sits on the first letter (left-edge → right-edge alignment).
+  --   · Moved = 1: macOS stopped at a single-char "word" (e.g. `(` before `s`
+  --     in `list(s)`); block is already on the correct previous char — no nudge.
+  if _AX_LINE_SKIP_APPS[_focusedBundleId] then
+    local bSys = hs.axuielement.systemWideElement()
+    local bEl  = bSys and bSys:attributeValue("AXFocusedUIElement")
+    local preSel = bEl  and bEl:attributeValue("AXSelectedTextRange")
+    local prePo  = preSel and preSel.location
+    hs.eventtap.keyStroke({"alt"}, "left", 0)
+    hs.timer.doAfter(0.05, function()
+      local postSel = bEl and bEl:attributeValue("AXSelectedTextRange")
+      local postPo  = postSel and postSel.location
+      if prePo and postPo and (prePo - postPo) > 1 then
+        hs.eventtap.keyStroke({}, "right", 0)  -- align: left-edge → right-edge
+      end
+      hs.timer.doAfter(0.03, function() normalizeViCursor(); showBlockCursor() end)
+    end)
+    return
+  end
+
   local sys = hs.axuielement.systemWideElement()
   local el  = sys and sys:attributeValue("AXFocusedUIElement")
   local sel = el  and el:attributeValue("AXSelectedTextRange")
@@ -1310,8 +1385,18 @@ end
 
 -- After dw / de the selection collapses to N.  In left-edge model the cursor
 -- is already at N (block on char N).  normalizeViCursor handles the EOL case.
-local function nudgeAfterWordDelete(_el)
+local function nudgeAfterWordDelete(startN)
   hs.timer.doAfter(0.05, function()
+    -- cmd+x leaves cursor at startN (left-edge of the deleted span start).
+    -- Right-edge model: block = cursor-1, so cursor at startN → block at startN-1 (WRONG).
+    -- Move cursor to startN+1 → block on startN (the char now at the deletion point). ✓
+    -- normalizeViCursor then retreats if startN is now past EOL (e.g. deleted to EOL).
+    local sys2 = hs.axuielement.systemWideElement()
+    local el2  = sys2 and sys2:attributeValue("AXFocusedUIElement")
+    if el2 then
+      pcall(el2.setAttributeValue, el2, "AXSelectedTextRange",
+            {location = startN + 1, length = 0})
+    end
     normalizeViCursor()
     showBlockCursor()
   end)
@@ -1349,7 +1434,7 @@ function viDeleteEndWord()
                  {location = N, length = endPos - N})
     if ok then
       hs.eventtap.keyStroke({"cmd"}, "x", 200)
-      nudgeAfterWordDelete(el)
+      nudgeAfterWordDelete(N)
       return
     end
   end
@@ -1403,7 +1488,7 @@ function viDeleteWord()
                  {location = N, length = endPos - N})
     if ok then
       hs.eventtap.keyStroke({"cmd"}, "x", 200)
-      nudgeAfterWordDelete(el)
+      nudgeAfterWordDelete(N)
       return
     end
   end
@@ -1438,13 +1523,17 @@ end
 -- Replaces the old cmd+c + left_arrow approach, which landed one char too early:
 --   getCaretBounds uses pos-1, so left_arrow → pos=N gave charIdx=N-1 (wrong).
 function viVisualYank()
-  local sys = hs.axuielement.systemWideElement()
-  local el  = sys and sys:attributeValue("AXFocusedUIElement")
-  local sel = el  and el:attributeValue("AXSelectedTextRange")
-  if not (el and sel) then
-    -- Fallback
-    hs.eventtap.keyStroke({"cmd"}, "c")
-    viEnterNormal()
+  -- Browser fallback: AXStringForRange unavailable — just cmd+c the live selection.
+  if _AX_LINE_SKIP_APPS[_focusedBundleId] then
+    hs.eventtap.keyStroke({"cmd"}, "c", 0)
+    hs.timer.doAfter(0.05, function()
+      -- Append \n when in visual-line mode so viPaste() treats it as linewise.
+      if _visualLineMode then
+        local txt = hs.pasteboard.getContents() or ""
+        if txt:sub(-1) ~= "\n" then hs.pasteboard.setContents(txt .. "\n") end
+      end
+      viEnterNormal()
+    end)
     return
   end
 
@@ -1617,12 +1706,98 @@ function viToggleCaseChar()
     pcall(showBlockCursor)
   end)
 end
--- yy: copy current line text into clipboard WITHOUT moving the cursor at all.
-function viYankLine()
+-- ctrl+a / ctrl+x: increment / decrement the first number at or after the cursor.
+-- Supports decimal (including negative) and hex (0x / 0X, case + zero-padding preserved).
+-- Mirrors Vim: cursor lands on the LAST digit of the new number after the change.
+local function viChangeNumber(delta)
+  -- AXStringForRange / AXLineForIndex unreliable in browsers — skip silently.
+  if _AX_LINE_SKIP_APPS[_focusedBundleId] then return end
+
   local sys = hs.axuielement.systemWideElement()
   local el  = sys and sys:attributeValue("AXFocusedUIElement")
   local sel = el  and el:attributeValue("AXSelectedTextRange")
   if not (el and sel) then return end
+
+  local N = sel.location  -- AX cursor (right-edge; block char = N-1)
+
+  -- ── 1. Resolve current line range ─────────────────────────────────────────
+  local lineIdx  = el:parameterizedAttributeValue("AXLineForIndex", N)
+  local lineRange = lineIdx ~= nil and
+                    el:parameterizedAttributeValue("AXRangeForLine", lineIdx)
+  if not lineRange then return end
+
+  local lineText = el:parameterizedAttributeValue("AXStringForRange", lineRange)
+  if not lineText or lineText == "" then return end
+
+  -- ── 2. Find first number at or after the block char within the line ────────
+  -- Start scanning from the block-char position (N-1), clamped to line bounds.
+  local blockInLine = math.max(0, (N - 1) - lineRange.location)
+  local from = blockInLine + 1  -- Lua string indices are 1-based
+
+  -- Hex: 0x... or 0X...  (always unsigned in Vim)
+  local hexS, hexE, hexStr = lineText:find("(0[xX][0-9a-fA-F]+)", from)
+  -- Decimal: optional leading minus (only when directly attached to digits)
+  local decS, decE, decStr = lineText:find("(%-?%d+)", from)
+
+  local numS, numE, numStr, isHex
+  if hexS and (not decS or hexS <= decS) then
+    numS, numE, numStr, isHex = hexS, hexE, hexStr, true
+  elseif decS then
+    numS, numE, numStr, isHex = decS, decE, decStr, false
+  else
+    return  -- no number found on this line at/after cursor
+  end
+
+  -- ── 3. Parse, apply delta, reformat ───────────────────────────────────────
+  local newStr
+  if isHex then
+    local prefix     = numStr:sub(1, 2)          -- "0x" or "0X"
+    local origDigits = numStr:sub(3)             -- original hex digits string
+    local origLen    = #origDigits               -- digit count to preserve
+    local value      = (tonumber(numStr) or 0) + delta
+    if value < 0 then value = 0 end             -- clamp: no negative hex
+    local hexResult  = string.format("%x", value)
+    -- Preserve zero-padding (e.g. 0x0f → 0x10 keeps 2 digits)
+    if #hexResult < origLen then
+      hexResult = string.rep("0", origLen - #hexResult) .. hexResult
+    end
+    -- Preserve uppercase if original used uppercase hex letters
+    if origDigits:match("[A-F]") then hexResult = hexResult:upper() end
+    newStr = prefix .. hexResult
+  else
+    local value = (tonumber(numStr) or 0) + delta
+    newStr = tostring(value)
+  end
+
+  -- ── 4. Replace the number span via AX ─────────────────────────────────────
+  local absStart = lineRange.location + (numS - 1)  -- 0-indexed AX position
+  local absLen   = numE - numS + 1
+  el:setAttributeValue("AXSelectedTextRange", {location = absStart, length = absLen})
+  el:setAttributeValue("AXSelectedText", newStr)
+  -- Cursor after last digit → block on last digit (Vim behaviour)
+  el:setAttributeValue("AXSelectedTextRange",
+    {location = absStart + #newStr, length = 0})
+  hs.timer.doAfter(0.03, function() normalizeViCursor(); showBlockCursor() end)
+end
+
+function viIncrementNumber() viChangeNumber( 1) end
+function viDecrementNumber() viChangeNumber(-1) end
+
+-- yy: copy current line text into clipboard WITHOUT moving the cursor at all.
+function viYankLine()
+  -- Browser fallback: can't read chars via AX.
+  -- Select line with keyboard, copy, append \n for linewise paste, then deselect.
+  if _AX_LINE_SKIP_APPS[_focusedBundleId] then
+    hs.eventtap.keyStroke({"cmd"}, "left", 0)           -- go to BOL
+    hs.eventtap.keyStroke({"cmd","shift"}, "right", 0)  -- select to EOL
+    hs.eventtap.keyStroke({"cmd"}, "c", 0)              -- copy
+    hs.timer.doAfter(0.06, function()
+      local txt = hs.pasteboard.getContents() or ""
+      if txt:sub(-1) ~= "\n" then hs.pasteboard.setContents(txt .. "\n") end
+      hs.eventtap.keyStroke({"cmd"}, "left", 0)         -- collapse → BOL
+    end)
+    return
+  end
 
   local pos = sel.location   -- current caret position (right edge of block char)
 
@@ -1962,6 +2137,28 @@ _visualLineKJTap = hs.eventtap.new({hs.eventtap.event.types.keyDown}, function(e
   -- Only intercept plain shift+up/down (Karabiner's k/j in visual mode).
   if not f.shift or f.cmd or f.alt or f.ctrl then return false end
 
+  -- Browser apps: AXStringForRange unavailable — anchor state can't be built.
+  -- For whole-line selection, inject shift+down/up to move the cursor one line,
+  -- then shift+cmd+right to snap the selection end to EOL of that line.
+  -- _vlBrowserSkipKeys lets the re-injected shift+up/down bypass this tap without
+  -- recursing (it counts down on each bypass).
+  if _AX_LINE_SKIP_APPS[_focusedBundleId] then
+    if _vlBrowserSkipKeys > 0 then
+      _vlBrowserSkipKeys = _vlBrowserSkipKeys - 1
+      return false   -- let the re-injected shift+up/down reach the app
+    end
+    -- Consume the original event; inject whole-line extend/retract sequence.
+    _vlBrowserSkipKeys = 1   -- allow the one re-injected up/down through
+    if code == downKey then
+      hs.eventtap.keyStroke({"shift"}, "down", 0)       -- extend cursor one line
+      hs.eventtap.keyStroke({"shift","cmd"}, "right", 0) -- snap to EOL of that line
+    else
+      hs.eventtap.keyStroke({"shift"}, "up", 0)          -- retract cursor one line
+      hs.eventtap.keyStroke({"shift","cmd"}, "right", 0) -- snap to EOL of that line
+    end
+    return true
+  end
+
   vlog(string.format("_visualLineKJTap: dir=%s anchorStart=%s anchorEnd=%s cursorStart=%s cursorEnd=%s",
        (code == downKey) and "j" or "k",
        tostring(_vl_anchorLineStart), tostring(_vl_anchorLineEnd),
@@ -2055,6 +2252,37 @@ _eolGuard = hs.eventtap.new({hs.eventtap.event.types.keyDown}, function(e)
   -- (selection, word-jump, D's shift+left, etc. must not be swallowed)
   local f = e:getFlags()
   if f["shift"] or f["cmd"] or f["alt"] or f["ctrl"] then return false end
+
+  -- In browsers (Chrome, Firefox, Edge) AXBoundsForRange is unreliable —
+  -- it returns valid bounds for the current char but nil for neighbours,
+  -- causing h/l to be swallowed.  Use AXStringForRange to peek at the
+  -- adjacent character instead; if that also returns nil (Google Docs canvas)
+  -- we pass through and accept the limitation.
+  if _AX_LINE_SKIP_APPS[_focusedBundleId] then
+    local bSys = hs.axuielement.systemWideElement()
+    local bEl  = bSys and bSys:attributeValue("AXFocusedUIElement")
+    local bSel = bEl  and bEl:attributeValue("AXSelectedTextRange")
+    if bEl and bSel then
+      local bPos = bSel.location
+      if isRight then
+        -- Block l if the char at pos (right of block) is a newline.
+        local ch = bEl:parameterizedAttributeValue("AXStringForRange",
+                     {location = bPos, length = 1})
+        if ch == "\n" or ch == "\r" then return true end
+        -- ch == nil → Google Docs canvas, can't determine → let through
+      end
+      if isLeft then
+        if bPos <= 1 then return true end   -- at start of document
+        -- Block h if the char two before cursor (new block after h) is a newline.
+        local ch = bEl:parameterizedAttributeValue("AXStringForRange",
+                     {location = bPos - 2, length = 1})
+        if ch == "\n" or ch == "\r" then return true end
+        -- ch == nil → can't determine → let through
+      end
+    end
+    scheduleCursorRedraw(40)
+    return false
+  end
 
   -- Let internally-generated right events (normalizeViCursor) pass through.
   if isRight and _skipNextRight > 0 then
