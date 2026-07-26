@@ -1,0 +1,573 @@
+{
+  :main
+  [
+    ;; ─── cmd+esc is now handled entirely by Hammerspoon hs.hotkey ──
+    ;; (No Karabiner rule needed — Hammerspoon intercepts it directly,
+    ;; which is ~100-300 ms faster than spawning an hs subprocess.)
+
+    ;; ─── d-OPERATOR ─────────────────────────────────────────────
+    ;; Must come first so two-condition rules beat the generic
+    ;; "d → set d-pending" rule in the vi-mode block below.
+    {:des "d operator (dd / dw / db / d$ / d0)"
+     :rules [
+       ;; dd → delete entire line (leading spaces + content + \n) into clipboard.
+       ;; Delegates to Hammerspoon viDeleteLine() which uses AX char scans to
+       ;; find the true line start (bypasses VS Code smart-home) and sets the
+       ;; clipboard via hs.pasteboard (no \n in clipboard so p pastes cleanly).
+       ;; dd stores line+\n in clipboard; viPaste detects \n for linewise behaviour.
+       [:d   [["d-pending" 0] "/opt/homebrew/bin/hs -c 'viDeleteLine()'"]
+             [["vim-mode" 1] ["d-pending" 1]]]
+       [:w   [["d-pending" 0] "/opt/homebrew/bin/hs -c 'viDeleteWord()'"]
+             [["vim-mode" 1] ["d-pending" 1]]]
+       [:e   [["d-pending" 0] "/opt/homebrew/bin/hs -c 'viDeleteEndWord()'"]
+             [["vim-mode" 1] ["d-pending" 1]]]
+       [:b   [:!SOleft_arrow :!Cx ["d-pending" 0]]
+             [["vim-mode" 1] ["d-pending" 1]]]  ;; db → cut word bwd
+       [:!S4 [:!CSright_arrow :delete_or_backspace ["d-pending" 0]]
+             [["vim-mode" 1] ["d-pending" 1]]]  ;; d$ → delete to EOL
+       [:0   [:!CSright_arrow :delete_or_backspace ["d-pending" 0]]
+             [["vim-mode" 1] ["d-pending" 1]]]  ;; d0 → delete to BOL
+       ;; dG → delete from current line to end of file
+       [:!Sg ["/opt/homebrew/bin/hs -c 'viDeleteToEOF()'" ["d-pending" 0]]
+             [["vim-mode" 1] ["d-pending" 1]]]
+       ;; dg → enter dg-pending for dgg (delete to top of file)
+       [:g [["d-pending" 0] ["dg-pending" 1]] [["vim-mode" 1] ["d-pending" 1]]]
+       ;; Any other key while d-pending: cancel operator, block key
+       [:a   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:c   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:e   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:f   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:h   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:i   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:j   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:k   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:l   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:m   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:n   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:o   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:p   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:q   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:r   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:s   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:t   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:u   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:v   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:x   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:y   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+       [:z   ["d-pending" 0] [["vim-mode" 1] ["d-pending" 1]]]
+     ]}
+
+    ;; ─── dg-PENDING (dgg = delete to top of file) ──────────────
+    {:des "dg-pending (dgg)"
+     :rules [
+       ;; Second g: delete from BOF to current line end and cut
+       [:g ["/opt/homebrew/bin/hs -c 'viDeleteToBOF()'" ["dg-pending" 0]]
+           [["vim-mode" 1] ["dg-pending" 1]]]
+       ;; Any other key: cancel, swallow
+       [:a ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:b ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:c ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:d ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:e ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:f ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:h ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:i ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:j ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:k ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:l ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:m ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:n ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:o ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:p ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:q ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:r ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:s ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:t ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:u ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:v ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:w ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:x ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:y ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+       [:z ["dg-pending" 0] [["vim-mode" 1] ["dg-pending" 1]]]
+     ]}
+
+    ;; ─── y-OPERATOR ─────────────────────────────────────────────
+    {:des "y operator (yy / yw / yb)"
+     :rules [
+       ;; yy → handled by Hammerspoon viYankLine() so cursor never moves
+       ;; to is a vector so Goku bundles key + variable sets together —
+       ;; without it, variable sets are parsed as conditions (same bug as p/v).
+       [:y [:!CTSOy ["y-pending" 0]] [["vim-mode" 1] ["y-pending" 1]]]
+       ;; yw / yb / y$ → char yank (no \n → viPaste treats as inline)
+       [:w   [:!SOright_arrow :!Cc ["y-pending" 0]] [["vim-mode" 1] ["y-pending" 1]]]
+       [:b   [:!SOleft_arrow  :!Cc ["y-pending" 0]] [["vim-mode" 1] ["y-pending" 1]]]
+       [:!S4 [:!SCright_arrow :!Cc ["y-pending" 0]] [["vim-mode" 1] ["y-pending" 1]]]
+       ;; Any other key: cancel, swallow key
+       [:a  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:c  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:d  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:e  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:f  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:g  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:h  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:i  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:j  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:k  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:l  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:m  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:n  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:o  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:p  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:q  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:r  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:s  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:t  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:u  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:v  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:x  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+       [:z  ["y-pending" 0] [["vim-mode" 1] ["y-pending" 1]]]
+     ]}
+
+    ;; ─── g-OPERATOR ─────────────────────────────────────────────
+    ;; Same pattern as d-operator: g sets g-pending, second key decides action.
+    {:des "g operator (gg → top of doc)"
+     :rules [
+       ;; gg → jump to top of document (cmd+up)
+       [:g   [:!Cup_arrow  ["g-pending" 0]]   [["vim-mode" 1] ["g-pending" 1]]]
+       ;; gG → jump to bottom (bonus)
+       [:!Sg [:!Cdown_arrow ["g-pending" 0]]  [["vim-mode" 1] ["g-pending" 1]]]
+       ;; Cancel pending but still run normal vi binding for motion keys
+       [:h   [:left_arrow   ["g-pending" 0]]  [["vim-mode" 1] ["g-pending" 1]]]
+       [:j   [:down_arrow   ["g-pending" 0]]  [["vim-mode" 1] ["g-pending" 1]]]
+       [:k   [:up_arrow     ["g-pending" 0]]  [["vim-mode" 1] ["g-pending" 1]]]
+       [:l   [:right_arrow  ["g-pending" 0]]  [["vim-mode" 1] ["g-pending" 1]]]
+       [:w   [:!Oright_arrow ["g-pending" 0]] [["vim-mode" 1] ["g-pending" 1]]]
+       [:b   [:!Oleft_arrow  ["g-pending" 0]] [["vim-mode" 1] ["g-pending" 1]]]
+       [:0   [:!Cleft_arrow  ["g-pending" 0]] [["vim-mode" 1] ["g-pending" 1]]]
+       [:!S4 [:!Cright_arrow ["g-pending" 0]] [["vim-mode" 1] ["g-pending" 1]]]
+       ;; All other letters: cancel g-pending, swallow the key
+       [:a  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:c  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:d  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:e  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:f  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:i  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:m  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:n  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:o  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:p  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:q  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:r  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:s  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:t  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:u  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:v  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:x  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:y  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+       [:z  ["g-pending" 0] [["vim-mode" 1] ["g-pending" 1]]]
+     ]}
+
+    ;; ─── INDENT OPERATOR (>>) ───────────────────────────────────
+    {:des ">> indent current line"
+     :rules [
+       ;; go to BOL first so tab inserts at position 0, not mid-line
+       [:!Speriod [:!Cleft_arrow :tab ["indent-pending" 0]]
+                  [["vim-mode" 1] ["indent-pending" 1]]]
+       ;; cancel on any other key (swallow)
+       [:a  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:b  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:c  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:d  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:e  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:f  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:g  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:h  [:left_arrow  ["indent-pending" 0]] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:i  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:j  [:down_arrow  ["indent-pending" 0]] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:k  [:up_arrow    ["indent-pending" 0]] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:l  [:right_arrow ["indent-pending" 0]] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:m  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:n  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:o  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:p  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:q  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:r  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:s  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:t  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:u  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:v  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:w  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:x  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:y  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+       [:z  ["indent-pending" 0] [["vim-mode" 1] ["indent-pending" 1]]]
+     ]}
+
+    ;; ─── DEDENT OPERATOR (<<) ───────────────────────────────────
+    {:des "<< dedent current line"
+     :rules [
+       ;; go to BOL first so shift+tab removes from position 0
+       [:!Scomma [:!Cleft_arrow :!Stab ["dedent-pending" 0]]
+                 [["vim-mode" 1] ["dedent-pending" 1]]]
+       ;; cancel on any other key (swallow)
+       [:a  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:b  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:c  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:d  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:e  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:f  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:g  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:h  [:left_arrow  ["dedent-pending" 0]] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:i  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:j  [:down_arrow  ["dedent-pending" 0]] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:k  [:up_arrow    ["dedent-pending" 0]] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:l  [:right_arrow ["dedent-pending" 0]] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:m  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:n  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:o  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:p  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:q  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:r  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:s  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:t  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:u  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:v  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:w  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:x  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:y  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+       [:z  ["dedent-pending" 0] [["vim-mode" 1] ["dedent-pending" 1]]]
+     ]}
+
+    ;; (line paste section removed — clipboard \n detection now done in Hammerspoon)
+
+    ;; ─── VISUAL MODE ────────────────────────────────────────────
+    ;; Must come before vi-normal-mode block: two-condition rules
+    ;; [vim-mode=1 AND visual-mode=1] beat the single-condition rules below.
+    {:des "visual mode"
+     :rules [
+
+       ;; ── Exit visual mode → back to NORMAL ────────────────
+       [:escape [:escape :right_arrow
+                 ["visual-mode" 0]
+                 :!CTSOn]
+                [["vim-mode" 1] ["visual-mode" 1]]]
+
+       ;; ── Exit visual mode → INSERT ────────────────────────
+       [:i [["visual-mode" 0] ["vim-mode" 0] :!CTSOi]
+           [["vim-mode" 1] ["visual-mode" 1]]]
+
+       ;; ── Yank (copy selection → NORMAL, cursor to selection start) ──
+       ;; Fully handled by viVisualYank() in Hammerspoon: reads selection
+       ;; start via AX, copies, then sets cursor to start+1 (right-edge
+       ;; semantics) so the block cursor lands exactly where v was pressed.
+       [:y [:!CTSOu ["visual-mode" 0]]
+           [["vim-mode" 1] ["visual-mode" 1]]]
+
+       ;; ── Delete/cut selection (deselect, back to NORMAL) ──
+       ;; cmd+x places the cursor at selection-start N (right-edge model: block
+       ;; would be on N-1, one char before the deletion).  Route through hyper+f
+       ;; so Hammerspoon can nudge the cursor to N+1 before normalizing, landing
+       ;; the block on char N (first remaining char after the cut).
+       [:d [:!Cx ["visual-mode" 0] :!CTSOf]
+           [["vim-mode" 1] ["visual-mode" 1]]]
+       [:x [:!Cx ["visual-mode" 0] :!CTSOf]
+           [["vim-mode" 1] ["visual-mode" 1]]]
+
+       ;; ── Case change on selection → NORMAL ────────────────────────────────
+       ;; U → UPPERCASE, u → lowercase, ~ → toggle case of each character.
+       ;; Hammerspoon reads AXSelectedText, transforms, pastes back, restores
+       ;; clipboard, then positions the block cursor at selection start.
+       ;; NOTE: plain string format required — {:shell_command ...} map compiles to {}
+       [:!Su ["/opt/homebrew/bin/hs -c 'viVisualUpper()'"    ["visual-mode" 0]] [["vim-mode" 1] ["visual-mode" 1]]]
+       [:u   ["/opt/homebrew/bin/hs -c 'viVisualLower()'"    ["visual-mode" 0]] [["vim-mode" 1] ["visual-mode" 1]]]
+       [:!Sgrave_accent_and_tilde ["/opt/homebrew/bin/hs -c 'viVisualToggleCase()'" ["visual-mode" 0]] [["vim-mode" 1] ["visual-mode" 1]]]
+
+       ;; ── Indent / dedent selection (all selected lines) ───
+       ;; Send Tab/shift+Tab while selection is live — code editors
+       ;; (VS Code, Cursor, Xcode) indent EVERY selected line, not replace.
+       [:!Speriod [:tab   ["visual-mode" 0] :!CTSOn] [["vim-mode" 1] ["visual-mode" 1]]]
+       [:!Scomma  [:!Stab ["visual-mode" 0] :!CTSOn] [["vim-mode" 1] ["visual-mode" 1]]]
+
+       ;; ── Motion keys extend the selection ─────────────────
+       [:h :!Sleft_arrow  [["vim-mode" 1] ["visual-mode" 1]]]
+       [:j :!Sdown_arrow  [["vim-mode" 1] ["visual-mode" 1]]]
+       [:k :!Sup_arrow    [["vim-mode" 1] ["visual-mode" 1]]]
+       [:l :!Sright_arrow [["vim-mode" 1] ["visual-mode" 1]]]
+
+       [:w :!SOright_arrow [["vim-mode" 1] ["visual-mode" 1]]]
+       [:b :!SOleft_arrow  [["vim-mode" 1] ["visual-mode" 1]]]
+       [:e :!SOright_arrow [["vim-mode" 1] ["visual-mode" 1]]]
+
+       [:0   :!SCleft_arrow  [["vim-mode" 1] ["visual-mode" 1]]]  ;; extend to BOL
+       [:!S4 :!SCright_arrow [["vim-mode" 1] ["visual-mode" 1]]]  ;; extend to EOL
+       [:!Sg :!SCdown_arrow  [["vim-mode" 1] ["visual-mode" 1]]]  ;; extend to EOF (G)
+     ]}
+
+    ;; ─── ENTER VI NORMAL MODE ───────────────────────────────────
+    {:des "escape → vi normal mode"
+     :rules [
+       ;; escape → esc (so the app can dismiss autocomplete etc.)
+       ;;          + vim-mode=1 (immediate Karabiner state change)
+       ;;          + hyper+e   (Hammerspoon hotkey fires in < 5 ms — no subprocess)
+       ;; The old approach used `hs -c 'viEnterNormal()'` which took ~150 ms,
+       ;; leaving a window where normal-mode keys were active but the block
+       ;; cursor and EOL guard were not yet initialised.
+       [:escape [:escape
+                 ["vim-mode" 1]
+                 :!CTSOe]
+                [["vi-disabled" 0] ["vim-mode" 0]]]
+     ]}
+
+    ;; ─── VI NORMAL MODE — BOUND KEYS ────────────────────────────
+    {:des "vi normal mode"
+     :rules [
+
+      ;; ── Enter insert mode (hides NORMAL badge) ───────────────
+      ;; All insert-entry keys use hyper shortcuts so Hammerspoon fires in
+      ;; < 5 ms (vs ~150 ms for the old `hs -c` subprocess approach).
+
+      ;; i → insert BEFORE block char (Hammerspoon moves cursor left by 1)
+      [:i   [["vim-mode" 0] :!CTSOi]  ["vim-mode" 1]]
+
+      ;; a → insert AFTER block char (cursor already correct, just drop in)
+      [:a   [["vim-mode" 0] :!CTSOa]  ["vim-mode" 1]]
+
+      ;; A → insert at end of line (cmd+right first, then insert)
+      [:!Sa [:!Cright_arrow ["vim-mode" 0] :!CTSOa]  ["vim-mode" 1]]
+
+      ;; o → open line below  (cmd+right → return → insert)
+      [:o   [:!Cright_arrow :return_or_enter ["vim-mode" 0] :!CTSOa]  ["vim-mode" 1]]
+
+      ;; O → open line above  (cmd+left → return → up → insert)
+      [:!So [:!Cleft_arrow :return_or_enter :up_arrow ["vim-mode" 0] :!CTSOa]  ["vim-mode" 1]]
+
+       ;; ── Basic motion (hjkl + space + enter) ─────────────────
+       [:h :left_arrow        ["vim-mode" 1]]
+       [:j :down_arrow        ["vim-mode" 1]]
+       [:k :up_arrow          ["vim-mode" 1]]
+       [:l :right_arrow       ["vim-mode" 1]]
+       ;; space → move right one char (same as l)
+       [:spacebar :right_arrow ["vim-mode" 1]]
+       ;; enter → move down one line (no newline inserted)
+       [:return_or_enter :down_arrow ["vim-mode" 1]]
+
+       ;; ── Selection motion (shift + hkl) ───────────────────────
+       [:!Sh :!Sleft_arrow  ["vim-mode" 1]]
+       [:!Sk :!Sup_arrow    ["vim-mode" 1]]
+       [:!Sl :!Sright_arrow ["vim-mode" 1]]
+
+       ;; ── J → join line with next (vim J) ──────────────────────
+       ;; Delegates to Hammerspoon which strips leading whitespace of the
+       ;; next line and inserts exactly one space (true vim J behaviour).
+       [:!Sj ["/opt/homebrew/bin/hs -c 'viJoinLines()'"] ["vim-mode" 1]]
+
+       ;; ── Word motion ─────────────────────────────────────────
+       [:w :!Oright_arrow ["vim-mode" 1]]   ;; w → next word
+       [:b ["/opt/homebrew/bin/hs -c 'viWordBack()'"] ["vim-mode" 1]]   ;; b → Hammerspoon skips leading whitespace to land on first letter
+       [:e :!Oright_arrow ["vim-mode" 1]]   ;; e → end of word
+
+       ;; ── Word selection ──────────────────────────────────────
+       [:!Sw :!SOright_arrow ["vim-mode" 1]]
+       [:!Sb :!SOleft_arrow  ["vim-mode" 1]]
+
+       ;; ── Line motion ─────────────────────────────────────────
+       [:0   :!CTSOg  ["vim-mode" 1]]  ;; 0 → hyper+g → hs.hotkey catches it instantly
+       [:!S4 :!Cright_arrow ["vim-mode" 1]]  ;; $ → end of line
+       [:!S6 :!CTSOh  ["vim-mode" 1]]  ;; ^ → hyper+h → hs.hotkey catches it instantly
+
+       ;; ── Document motion ─────────────────────────────────────
+       [:!Sg :!Cdown_arrow ["vim-mode" 1]]   ;; G  → end of document
+       [:g   ["g-pending" 1] ["vim-mode" 1]] ;; g  → start gg sequence (see g-operator block)
+
+       ;; ── Search ──────────────────────────────────────────────
+       [:slash   :!Cf  ["vim-mode" 1]]       ;; / → open search (cmd+f)
+       [:!S8     ["/opt/homebrew/bin/hs -c 'viSearchWordUnderCursor()'"] ["vim-mode" 1]]  ;; * → search word under cursor (forward)
+       [:!Sslash ["/opt/homebrew/bin/hs -c 'viOpenSearchBackward()'"]    ["vim-mode" 1]]  ;; ? → open search (backward)
+       [:n       ["/opt/homebrew/bin/hs -c 'viSearchNext()'"]            ["vim-mode" 1]]  ;; n → find next match
+       [:!Sn     ["/opt/homebrew/bin/hs -c 'viSearchPrev()'"]            ["vim-mode" 1]]  ;; N → find previous match
+
+       ;; ── Indent operators (>> / <<) ───────────────────────
+       [:!Speriod ["indent-pending" 1] ["vim-mode" 1]]  ;; > starts >>
+       [:!Scomma  ["dedent-pending" 1] ["vim-mode" 1]]  ;; < starts <<
+
+       ;; ── Page scroll ─────────────────────────────────────────
+       [:!Tf :page_down ["vim-mode" 1]]      ;; ^f → page down
+       [:!Tb :page_up   ["vim-mode" 1]]      ;; ^b → page up
+
+       ;; ── Paste ───────────────────────────────────────────────
+       ;; Both p and P go through Hammerspoon so viPaste/viPasteBefore can
+       ;; inspect the clipboard: trailing \n → linewise, else → inline.
+       [:p  :!CTSOp ["vim-mode" 1]]          ;; p → viPaste()
+       [:!Sp :!CTSOb ["vim-mode" 1]]         ;; P → viPasteBefore()
+
+      ;; ── Undo / Redo ─────────────────────────────────────────
+      [:u   [:!Cz  "/opt/homebrew/bin/hs -c 'viNudgeCursor()'"] ["vim-mode" 1]]  ;; u  → undo + fix block position
+      [:!Tr [:!CSz "/opt/homebrew/bin/hs -c 'viNudgeCursor()'"] ["vim-mode" 1]]  ;; ^r → redo + fix block position
+
+      ;; ── ~ → toggle case of char under block cursor ──────────────
+      ;; Calls viToggleCaseChar() which replaces the char and advances cursor.
+      [:!Sgrave_accent_and_tilde ["/opt/homebrew/bin/hs -c 'viToggleCaseChar()'"] ["vim-mode" 1]]
+
+      ;; ── Delete char ─────────────────────────────────────────
+      ;; x: backspace removes block char (at index pos-1 in right-edge model),
+      ;; then right_arrow restores cursor to pos so the next char becomes the block.
+      ;; The EOL guard swallows right_arrow when the deleted char was at end-of-line.
+      [:x   [:delete_or_backspace :right_arrow] ["vim-mode" 1]]
+      [:!Sx :delete_forward                     ["vim-mode" 1]]
+
+      ;; ── s → delete block char and enter insert mode ──────────
+      ;; Right-edge model: block = pos-1.  delete_or_backspace removes pos-1 (the
+      ;; block char) and leaves cursor at pos-1.  viEnterAppend (:!CTSOa) enters
+      ;; insert mode with NO cursor movement — cursor already at the deletion gap.
+      [:s  [:delete_or_backspace ["vim-mode" 0] :!CTSOa]  ["vim-mode" 1]]
+
+      ;; ── D → delete from block char (inclusive) to end of line ──
+      ;; Right-edge model: cursor is at N+1.
+      ;; 1. left_arrow      → cursor moves to N (just before block char)
+      ;; 2. shift+cmd+right → selects [N … EOL]
+      ;; 3. cmd+x           → cuts selection
+      ;; Pure key-event approach: no hs subprocess, works in every app.
+      [:!Sd [:left_arrow :!SCright_arrow :!Cx] ["vim-mode" 1]]
+
+       ;; ── v → enter visual mode ───────────────────────────────
+       ;; Route through hyper+v so Hammerspoon runs viEnterVisual() in < 5 ms.
+       ;; to is a VECTOR so Goku bundles the key send + variable set together;
+       ;; without the wrapping vector, Goku treats the variable set as a
+       ;; condition instead — which broke v entirely.
+       [:v [:!CTSOv ["visual-mode" 1]] ["vim-mode" 1]]
+
+       ;; ── V (shift+v) → visual LINE mode ─────────────────────
+       ;; hyper+l → Hammerspoon viEnterVisualLine() selects the whole line
+       ;; via AX and sets _visualLineMode=true so y appends \n.
+       [:!Sv [:!CTSOl ["visual-mode" 1]] ["vim-mode" 1]]
+
+       ;; ── y-operator entry ────────────────────────────────────
+       [:y ["y-pending" 1] ["vim-mode" 1]]
+
+       ;; ── d-operator entry ────────────────────────────────────
+       [:d ["d-pending" 1] ["vim-mode" 1]]
+     ]}
+
+    ;; ─── VI NORMAL MODE — BLOCK ALL UNBOUND KEYS ────────────────
+    ;; Bound keys above already fired (first-match wins).
+    ;; Everything else becomes a no-op so vi mode feels like real vim.
+    {:des "vi normal mode — block unbound keys"
+     :rules [
+       ;; lowercase letters
+       [:a :vk_none ["vim-mode" 1]]
+       [:b :vk_none ["vim-mode" 1]]
+       [:c :vk_none ["vim-mode" 1]]
+       [:d :vk_none ["vim-mode" 1]]
+       [:e :vk_none ["vim-mode" 1]]
+       [:f :vk_none ["vim-mode" 1]]
+       [:g :vk_none ["vim-mode" 1]]
+       [:h :vk_none ["vim-mode" 1]]
+       [:i :vk_none ["vim-mode" 1]]
+       [:j :vk_none ["vim-mode" 1]]
+       [:k :vk_none ["vim-mode" 1]]
+       [:l :vk_none ["vim-mode" 1]]
+       [:m :vk_none ["vim-mode" 1]]
+       ;; n/N are handled in the vi normal mode block above (search next/prev)
+       ;; [:n :vk_none ["vim-mode" 1]]
+       [:o :vk_none ["vim-mode" 1]]
+       [:p :vk_none ["vim-mode" 1]]
+       [:q :vk_none ["vim-mode" 1]]
+       [:r :vk_none ["vim-mode" 1]]
+       ;; s is handled in the vi normal mode block above (substitute char)
+       ;; [:s :vk_none ["vim-mode" 1]]
+       [:t :vk_none ["vim-mode" 1]]
+       [:u :vk_none ["vim-mode" 1]]
+       [:v :vk_none ["vim-mode" 1]]
+       [:w :vk_none ["vim-mode" 1]]
+       [:x :vk_none ["vim-mode" 1]]
+       [:y :vk_none ["vim-mode" 1]]
+       [:z :vk_none ["vim-mode" 1]]
+
+       ;; uppercase letters (shift + a-z)
+       [:!Sa :vk_none ["vim-mode" 1]]
+       [:!Sb :vk_none ["vim-mode" 1]]
+       [:!Sc :vk_none ["vim-mode" 1]]
+       [:!Sd :vk_none ["vim-mode" 1]]
+       [:!Se :vk_none ["vim-mode" 1]]
+       [:!Sf :vk_none ["vim-mode" 1]]
+       [:!Sg :vk_none ["vim-mode" 1]]
+       [:!Sh :vk_none ["vim-mode" 1]]
+       [:!Si :vk_none ["vim-mode" 1]]
+       [:!Sj :vk_none ["vim-mode" 1]]
+       [:!Sk :vk_none ["vim-mode" 1]]
+       [:!Sl :vk_none ["vim-mode" 1]]
+       [:!Sm :vk_none ["vim-mode" 1]]
+       ;; !Sn (N) handled in vi normal mode block above (search prev)
+       ;; [:!Sn :vk_none ["vim-mode" 1]]
+       [:!So :vk_none ["vim-mode" 1]]
+       ;; [:!Sp handled above as viPasteBefore()]
+       [:!Sq :vk_none ["vim-mode" 1]]
+       [:!Sr :vk_none ["vim-mode" 1]]
+       [:!Ss :vk_none ["vim-mode" 1]]
+       [:!St :vk_none ["vim-mode" 1]]
+       [:!Su :vk_none ["vim-mode" 1]]
+       [:!Sv :vk_none ["vim-mode" 1]]
+       [:!Sw :vk_none ["vim-mode" 1]]
+       [:!Sx :vk_none ["vim-mode" 1]]
+       [:!Sy :vk_none ["vim-mode" 1]]
+       [:!Sz :vk_none ["vim-mode" 1]]
+
+       ;; numbers 1–9 (0 is already bound to line-start)
+       [:1 :vk_none ["vim-mode" 1]]
+       [:2 :vk_none ["vim-mode" 1]]
+       [:3 :vk_none ["vim-mode" 1]]
+       [:4 :vk_none ["vim-mode" 1]]
+       [:5 :vk_none ["vim-mode" 1]]
+       [:6 :vk_none ["vim-mode" 1]]
+       [:7 :vk_none ["vim-mode" 1]]
+       [:8 :vk_none ["vim-mode" 1]]
+       [:9 :vk_none ["vim-mode" 1]]
+
+       ;; shift+numbers → symbols  !@#$%^&*()
+       [:!S1 :vk_none ["vim-mode" 1]]
+       [:!S2 :vk_none ["vim-mode" 1]]
+       [:!S3 :vk_none ["vim-mode" 1]]
+       [:!S4 :vk_none ["vim-mode" 1]]
+       [:!S5 :vk_none ["vim-mode" 1]]
+       ;; ^ (shift+6) is handled as a motion above — not blocked here
+       [:!S7 :vk_none ["vim-mode" 1]]
+       ;; !S8 (* key) handled in vi normal mode block above (word search)
+       ;; [:!S8 :vk_none ["vim-mode" 1]]
+       [:!S9 :vk_none ["vim-mode" 1]]
+       [:!S0 :vk_none ["vim-mode" 1]]
+
+       ;; punctuation keys (unshifted)
+       [:spacebar                  :vk_none ["vim-mode" 1]]
+       [:tab                       :vk_none ["vim-mode" 1]]
+       [:hyphen                    :vk_none ["vim-mode" 1]]
+       [:equal_sign                :vk_none ["vim-mode" 1]]
+       [:open_bracket              :vk_none ["vim-mode" 1]]
+       [:close_bracket             :vk_none ["vim-mode" 1]]
+       [:backslash                 :vk_none ["vim-mode" 1]]
+       [:semicolon                 :vk_none ["vim-mode" 1]]
+       [:quote                     :vk_none ["vim-mode" 1]]
+       [:grave_accent_and_tilde    :vk_none ["vim-mode" 1]]
+       [:comma                     :vk_none ["vim-mode" 1]]
+       [:period                    :vk_none ["vim-mode" 1]]
+       [:slash                     :vk_none ["vim-mode" 1]]
+
+       ;; shifted punctuation → _+{}|:"<>?~
+       [:!Shyphen                  :vk_none ["vim-mode" 1]]
+       [:!Sequal_sign              :vk_none ["vim-mode" 1]]
+       [:!Sopen_bracket            :vk_none ["vim-mode" 1]]
+       [:!Sclose_bracket           :vk_none ["vim-mode" 1]]
+       [:!Sbackslash               :vk_none ["vim-mode" 1]]
+       [:!Ssemicolon               :vk_none ["vim-mode" 1]]
+       [:!Squote                   :vk_none ["vim-mode" 1]]
+       ;; ~ (shift+backtick) handled in vi normal mode block above (toggle case)
+       ;; [:!Sgrave_accent_and_tilde  :vk_none ["vim-mode" 1]]
+       [:!Scomma                   :vk_none ["vim-mode" 1]]
+       [:!Speriod                  :vk_none ["vim-mode" 1]]
+       ;; !Sslash (? key) handled in vi normal mode block above (backward search)
+       ;; [:!Sslash                   :vk_none ["vim-mode" 1]]
+
+       ;; backspace / forward-delete also modify text — block them
+       [:delete_or_backspace :vk_none ["vim-mode" 1]]
+       [:delete_forward      :vk_none ["vim-mode" 1]]
+     ]}
+  ]
+}
