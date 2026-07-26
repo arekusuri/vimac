@@ -1,4 +1,4 @@
--- delete.lua — delete operations: dw, de, D, dd, dG, dgg
+-- commands/cmd_d.lua — delete operations: dw, de, D, dd, dG, dgg
 
 -- ── nudgeAfterWordDelete (internal helper) ────────────────────────────────────
 -- After dw / de, cmd+x leaves cursor at startN (left-edge of deleted span).

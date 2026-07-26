@@ -12,7 +12,7 @@ require("mode")          -- viEnterNormal / viEnterInsert / viEnterAppend / viEn
 require("commands/cmd_0_crat") -- viGoToBOL (0) / viGoToFirstNonWS (^)
 require("commands/cmd_b")      -- viWordBack (b)
 require("commands/cmd_J")      -- viJoinLines (J)
-require("delete")        -- viDeleteLine / dw / de / D / dG / dgg
+require("commands/cmd_d")    -- viDeleteLine / dw / de / D / dG / dgg
 require("commands/cmd_y_p")  -- viYankLine / viVisualYank / viPaste / viPasteBefore
 require("visual")        -- viVisualUpper / Lower / ToggleCase / viToggleCaseChar
 require("search")        -- viSearchWordUnderCursor / viOpenSearchBackward / n / N
