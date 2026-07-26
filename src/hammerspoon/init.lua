@@ -4,8 +4,8 @@
 require("hs.ipc")
 
 require("core")          -- shared globals, vlog, setKaraVars, AX helpers
-require("badge")         -- showModeBadge / hideModeBadge / showViOffBadge
-require("cursor")        -- block cursor + normalizeViCursor
+require("shapes/statusbar")  -- showModeBadge / hideModeBadge / showViOffBadge
+require("shapes/cursor")     -- block cursor + normalizeViCursor
 require("visual_line")   -- vlClearState / viEnterVisualLine / _visualLineKJTap
 require("window")        -- per-window state, watchers, idle, viToggleForWindow
 require("mode")          -- viEnterNormal / viEnterInsert / viEnterAppend / viEnterVisual / viKill

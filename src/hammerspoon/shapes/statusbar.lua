@@ -1,4 +1,4 @@
--- badge.lua — draggable floating mode badge (NORMAL / INSERT / VISUAL / VI OFF)
+-- shapes/statusbar.lua — draggable floating mode badge (NORMAL / INSERT / VISUAL / VI OFF)
 -- Replaces hs.alert for the persistent NORMAL label.
 -- _badgeOffTimer is global (core.lua) — also used by window.lua (applyWinViState).
 

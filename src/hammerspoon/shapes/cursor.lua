@@ -1,12 +1,12 @@
--- cursor.lua — block cursor overlay + cursor normalisation
+-- shapes/cursor.lua — block cursor overlay + cursor normalisation
 -- Draws a hollow blue rectangle over the character under the vim block cursor.
 -- Primary path: macOS Accessibility API (native apps, VS Code, Terminal…).
 -- Fallback:     pulsing blue dot at last mouse position (Sublime, Chrome, etc.).
 
-local _blockCursor      = nil
-local _blockCursorTimer = nil
+local _blockCursor        = nil
+local _blockCursorTimer   = nil
 local _fallbackRetryCount = 0
-local _cursorMoveTimer  = nil
+local _cursorMoveTimer    = nil
 
 local _padT = 5   -- extra pixels above (taller toward top)
 local _padB = 2   -- extra pixels below
@@ -135,12 +135,6 @@ local function getCaretBounds()
     local b = el:parameterizedAttributeValue("AXBoundsForRange", {location=n, length=1})
     if b and b.h > 2 then return b end
     return nil
-  end
-
-  local function visGlyph(n)
-    if n < 0 then return false end
-    local b = el:parameterizedAttributeValue("AXBoundsForRange", {location=n, length=1})
-    return b and b.h > 2 and b.w > 1
   end
 
   -- ── Line-aware path ───────────────────────────────────────────────────────
