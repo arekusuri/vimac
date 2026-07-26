@@ -1,4 +1,4 @@
--- yank_paste.lua — yank and paste operations: yy, y (visual), p, P
+-- commands/cmd_y_p.lua — yank and paste operations: yy, y (visual), p, P
 
 -- ── Internal AX line helpers ──────────────────────────────────────────────────
 local function _axLineEnd(el, pos)
