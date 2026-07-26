@@ -580,12 +580,13 @@ local function vlApplySelection(el)
 
   if not _vlKbFallback then
     -- Primary: AX write.  Fast and exact — works for most apps.
-    -- We trust pcall success without a readback check: AX writes in Electron/VS Code
-    -- are asynchronous, so an immediate readback returns the stale pre-write value and
-    -- would trigger a false fallback.  A pcall error (not just a nil return) means the
-    -- write was genuinely rejected (read-only element, unsupported attribute, etc.).
-    local ok = pcall(el.setAttributeValue, el, "AXSelectedTextRange",
-        {location = topStart, length = len})
+    -- Use closure form of pcall so that even the method-lookup (el.setAttributeValue)
+    -- is protected; the bare pcall(el.method, el, ...) form evaluates the method
+    -- outside pcall's protection, which can crash on stale AX element references.
+    vlog("vlApplySelection: attempting AX write")
+    local ok = pcall(function()
+      el:setAttributeValue("AXSelectedTextRange", {location = topStart, length = len})
+    end)
     if ok then
       vlog("vlApplySelection: AX write accepted ✓")
       return
@@ -598,18 +599,25 @@ local function vlApplySelection(el)
   -- ── Keyboard fallback ─────────────────────────────────────────────────────
   -- Used when AX selection writes are silently ignored (Chrome/Firefox/Edge
   -- web-content areas).  Strategy:
-  --   1. Reposition AX cursor to topStart (cursor-only write usually DOES work
-  --      even when selection writes are ignored).
+  --   1. Reposition cursor to topStart — try AX first, then cmd+left.
+  --      cmd+left is needed when AX cursor writes also fail (e.g. Google Docs)
+  --      AND the editor cursor is still on the anchor line (shift+down was
+  --      swallowed by the tap, so the real cursor hasn't moved from V-press).
   --   2. For each line in the selection except the last: shift+cmd+right (→EOL)
   --      then shift+right (cross the \n).
   --   3. Final line: shift+cmd+right (→EOL).
   --
   -- _vlLineCount tracks total lines in the selection (1 on V, +1 per j, etc.).
-  local cursorOk = pcall(el.setAttributeValue, el, "AXSelectedTextRange",
-                         {location = topStart, length = 0})
+  vlog("vlApplySelection: attempting cursor-only AX reposition to " .. topStart)
+  local cursorOk = pcall(function()
+    el:setAttributeValue("AXSelectedTextRange", {location = topStart, length = 0})
+  end)
   if not cursorOk then
-    vlog("vlApplySelection: cursor reposition ALSO failed")
-    return
+    -- AX cursor write also rejected — use cmd+left to reach BOL.
+    -- This relies on the editor cursor being on the anchor line, which holds
+    -- because the _visualLineKJTap swallows shift+down (cursor never moved).
+    vlog("vlApplySelection: AX cursor reposition failed, using cmd+left for BOL")
+    hs.eventtap.keyStroke({"cmd"}, "left", 0)
   end
   local nLines = _vlLineCount
   for _ = 1, nLines - 1 do
@@ -1181,6 +1189,59 @@ function viSearchWordUnderCursor()
   local N = sel.location - 1   -- block char index (right-edge model)
   if N < 0 then return end
 
+  -- ── Shared: once we have a word string, open find and search for it ───────
+  local function _doSearch(word)
+    if not word or word == "" then return end
+    vlog("viSearchWordUnderCursor: word=" .. word)
+    _searchDirection = "forward"
+
+    -- Drop out of normal mode so Karabiner lets our programmatic keystrokes
+    -- through (otherwise the block-all rules would swallow them).
+    setKaraVars({["vim-mode"] = 0})
+    _inVimMode = false
+
+    hs.eventtap.keyStroke({"cmd"}, "f", 200)
+    hs.timer.doAfter(0.15, function()
+      hs.eventtap.keyStroke({"cmd"}, "a", 100)   -- select all in search field
+      hs.timer.doAfter(0.05, function()
+        hs.eventtap.keyStrokes(word)              -- type the word
+        hs.timer.doAfter(0.08, function()
+          -- Re-enter normal mode BEFORE pressing escape so Karabiner's
+          -- escape→normal rule (which requires vim-mode=0) does NOT fire.
+          setKaraVars({["vim-mode"] = 1})
+          _inVimMode = true
+          showModeBadge("  NORMAL  ", {red=0.75, green=0.1, blue=0.1, alpha=0.9})
+          -- With vim-mode=1 escape is a plain passthrough (closes find bar only).
+          hs.eventtap.keyStroke({}, "escape", 100)
+          -- 150 ms headroom for the app to close the find bar and restore AX focus.
+          hs.timer.doAfter(0.15, function()
+            if not _inVimMode then return end
+            vlog("viSearchWordUnderCursor: post-search normalize")
+            pcall(normalizeViCursor)
+            pcall(showBlockCursor)
+          end)
+        end)
+      end)
+    end)
+  end
+
+  -- ── Browser / canvas fallback (Chrome, Firefox, Edge) ────────────────────
+  -- AXStringForRange returns nil for canvas renderers (Google Docs, etc.),
+  -- so we can't scan char-by-char.  Instead: use option+left to jump to the
+  -- word start, option+shift+right to select the whole word, then copy it.
+  if _AX_LINE_SKIP_APPS[_focusedBundleId] then
+    hs.eventtap.keyStroke({"alt"}, "left",         50)  -- go to word start
+    hs.eventtap.keyStroke({"alt","shift"}, "right", 50)  -- select word
+    hs.eventtap.keyStroke({"cmd"}, "c",            100)  -- copy
+    hs.timer.doAfter(0.15, function()
+      local word = hs.pasteboard.getContents() or ""
+      word = word:gsub("^%s+",""):gsub("%s+$","")  -- trim whitespace
+      _doSearch(word)
+    end)
+    return
+  end
+
+  -- ── AX path (native text apps, VS Code, terminals) ───────────────────────
   local function ctype(p)
     if p < 0 then return "none" end
     local c = el:parameterizedAttributeValue("AXStringForRange", {location=p, length=1})
@@ -1203,48 +1264,7 @@ function viSearchWordUnderCursor()
 
   local word = el:parameterizedAttributeValue("AXStringForRange",
                  {location = wStart, length = wEnd - wStart})
-  if not word or word == "" then return end
-
-  vlog("viSearchWordUnderCursor: word=" .. word)
-  _searchDirection = "forward"
-
-  -- Drop out of normal mode so Karabiner lets our programmatic keystrokes
-  -- through (otherwise the block-all rules would swallow them).
-  setKaraVars({["vim-mode"] = 0})
-  _inVimMode = false
-
-  hs.eventtap.keyStroke({"cmd"}, "f", 200)
-  hs.timer.doAfter(0.15, function()
-    hs.eventtap.keyStroke({"cmd"}, "a", 100)   -- select all in search field
-    hs.timer.doAfter(0.05, function()
-      hs.eventtap.keyStrokes(word)              -- type the word
-      hs.timer.doAfter(0.08, function()
-        -- Re-enter normal mode BEFORE pressing escape so Karabiner's
-        -- escape→normal rule (which requires vim-mode=0) does NOT fire.
-        -- If it fired here it would call normalizeViCursor() at doAfter(0),
-        -- which lands before the find bar has closed and AX focus has
-        -- returned to the document – causing stale/wrong element reads.
-        setKaraVars({["vim-mode"] = 1})
-        _inVimMode = true
-        showModeBadge("  NORMAL  ", {red=0.75, green=0.1, blue=0.1, alpha=0.9})
-
-        -- With vim-mode=1 the escape below is a plain passthrough to the app
-        -- (closes the find bar only; no Karabiner interception).
-        hs.eventtap.keyStroke({}, "escape", 100)
-
-        -- 150 ms headroom for the app to close the find bar, restore AX
-        -- focus to the document, and mark the match as the AXSelectedTextRange.
-        -- normalizeViCursor then collapses that selection and plants the
-        -- hollow block cursor on the first letter of the match.
-        hs.timer.doAfter(0.15, function()
-          if not _inVimMode then return end
-          vlog("viSearchWordUnderCursor: post-search normalize")
-          pcall(normalizeViCursor)
-          pcall(showBlockCursor)
-        end)
-      end)
-    end)
-  end)
+  _doSearch(word)
 end
 
 -- ── viOpenSearchBackward (?) ─────────────────────────────────────────────────
@@ -2265,19 +2285,24 @@ _eolGuard = hs.eventtap.new({hs.eventtap.event.types.keyDown}, function(e)
     if bEl and bSel then
       local bPos = bSel.location
       if isRight then
-        -- Block l if the char at pos (right of block) is a newline.
+        -- Block l only if we can positively identify a newline at the next pos.
+        -- ch == nil → Google Docs canvas (AXStringForRange unavailable) → let through.
         local ch = bEl:parameterizedAttributeValue("AXStringForRange",
                      {location = bPos, length = 1})
         if ch == "\n" or ch == "\r" then return true end
-        -- ch == nil → Google Docs canvas, can't determine → let through
       end
       if isLeft then
-        if bPos <= 1 then return true end   -- at start of document
-        -- Block h if the char two before cursor (new block after h) is a newline.
-        local ch = bEl:parameterizedAttributeValue("AXStringForRange",
-                     {location = bPos - 2, length = 1})
-        if ch == "\n" or ch == "\r" then return true end
-        -- ch == nil → can't determine → let through
+        -- Don't use bPos <= 1 as an early-return: Google Docs canvas reports
+        -- location=0 even when the cursor is mid-document, so that check would
+        -- swallow every h press.  Only block when AXStringForRange positively
+        -- identifies a newline; if it returns nil (canvas), let through.
+        if bPos >= 2 then
+          local ch = bEl:parameterizedAttributeValue("AXStringForRange",
+                       {location = bPos - 2, length = 1})
+          if ch == "\n" or ch == "\r" then return true end
+          -- ch == nil → can't determine (Google Docs canvas) → let through
+        end
+        -- bPos == 0 or 1 → canvas app reporting no selection; let through.
       end
     end
     scheduleCursorRedraw(40)

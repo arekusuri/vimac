@@ -428,12 +428,13 @@
       [:s  [:delete_or_backspace ["vim-mode" 0] :!CTSOa]  ["vim-mode" 1]]
 
       ;; ── D → delete from block char (inclusive) to end of line ──
-      ;; Right-edge model: cursor is at N+1.
-      ;; 1. left_arrow      → cursor moves to N (just before block char)
-      ;; 2. shift+cmd+right → selects [N … EOL]
-      ;; 3. cmd+x           → cuts selection
-      ;; Pure key-event approach: no hs subprocess, works in every app.
-      [:!Sd [:left_arrow :!SCright_arrow :!Cx] ["vim-mode" 1]]
+      ;; Uses viDeleteToEOL() via hs subprocess to bypass the EOL guard.
+      ;; The pure key-event approach (bare left_arrow → shift+cmd+right → cmd+x)
+      ;; fails because the EOL guard swallows the bare left_arrow when the cursor
+      ;; is at the start of a line or adjacent to a newline.  viDeleteToEOL()
+      ;; uses AX to reposition the cursor to N directly (no key event → no guard),
+      ;; then fires shift+cmd+right + cmd+x.
+      [:!Sd "/opt/homebrew/bin/hs -c 'viDeleteToEOL()'" ["vim-mode" 1]]
 
        ;; ── v → enter visual mode ───────────────────────────────
        ;; Route through hyper+v so Hammerspoon runs viEnterVisual() in < 5 ms.
@@ -452,6 +453,33 @@
 
        ;; ── d-operator entry ────────────────────────────────────
        [:d ["d-pending" 1] ["vim-mode" 1]]
+
+       ;; ── RIGHT SHIFT (!R) aliases ─────────────────────────────
+       ;; Goku's !S = left_shift only.  Mirror every shift command for right
+       ;; shift (!R) so either physical shift key works in normal mode.
+       [:!Ra [:!Cright_arrow ["vim-mode" 0] :!CTSOa]  ["vim-mode" 1]]  ;; A
+       [:!Ro [:!Cleft_arrow :return_or_enter :up_arrow ["vim-mode" 0] :!CTSOa]  ["vim-mode" 1]]  ;; O
+       [:!Rh :!Sleft_arrow  ["vim-mode" 1]]   ;; shift+H (selection)
+       [:!Rk :!Sup_arrow    ["vim-mode" 1]]   ;; shift+K (selection)
+       [:!Rl :!Sright_arrow ["vim-mode" 1]]   ;; shift+L (selection)
+       [:!Rj ["/opt/homebrew/bin/hs -c 'viJoinLines()'"] ["vim-mode" 1]]  ;; J
+       [:!Rw :!SOright_arrow ["vim-mode" 1]]  ;; shift+W (word fwd)
+       [:!Rb :!SOleft_arrow  ["vim-mode" 1]]  ;; shift+B (word bwd)
+       [:!R4 :!Cright_arrow  ["vim-mode" 1]]  ;; $ → EOL
+       [:!R6 :!CTSOh         ["vim-mode" 1]]  ;; ^ → first non-WS
+       [:!Rg :!Cdown_arrow   ["vim-mode" 1]]  ;; G → EOF
+       [:!R8     ["/opt/homebrew/bin/hs -c 'viSearchWordUnderCursor()'"] ["vim-mode" 1]]  ;; *
+       [:!Rslash ["/opt/homebrew/bin/hs -c 'viOpenSearchBackward()'"]    ["vim-mode" 1]]  ;; ?
+       [:!Rn     ["/opt/homebrew/bin/hs -c 'viSearchPrev()'"]            ["vim-mode" 1]]  ;; N
+       [:!Rperiod ["indent-pending" 1] ["vim-mode" 1]]  ;; >
+       [:!Rcomma  ["dedent-pending" 1] ["vim-mode" 1]]  ;; <
+       [:!Rp :!CTSOb ["vim-mode" 1]]          ;; P (paste before)
+       [:!Rx :delete_forward ["vim-mode" 1]]  ;; X (delete forward)
+       [:!Rd "/opt/homebrew/bin/hs -c 'viDeleteToEOL()'" ["vim-mode" 1]]  ;; D
+       [:!Rs  [:delete_or_backspace ["vim-mode" 0] :!CTSOa]  ["vim-mode" 1]]  ;; S (substitute)
+       [:!Rv [:!CTSOl ["visual-mode" 1]] ["vim-mode" 1]]  ;; V (visual line)
+       [:!Ru  ["/opt/homebrew/bin/hs -c 'viVisualUpper()'" ["visual-mode" 0]] [["vim-mode" 1] ["visual-mode" 1]]]  ;; U in visual
+       [:!Rgrave_accent_and_tilde ["/opt/homebrew/bin/hs -c 'viToggleCaseChar()'"] ["vim-mode" 1]]  ;; ~
      ]}
 
     ;; ─── VI NORMAL MODE — BLOCK ALL UNBOUND KEYS ────────────────
@@ -489,7 +517,7 @@
        [:y :vk_none ["vim-mode" 1]]
        [:z :vk_none ["vim-mode" 1]]
 
-       ;; uppercase letters (shift + a-z)
+       ;; uppercase letters — left shift (a-z)
        [:!Sa :vk_none ["vim-mode" 1]]
        [:!Sb :vk_none ["vim-mode" 1]]
        [:!Sc :vk_none ["vim-mode" 1]]
@@ -518,6 +546,35 @@
        [:!Sy :vk_none ["vim-mode" 1]]
        [:!Sz :vk_none ["vim-mode" 1]]
 
+       ;; uppercase letters — right shift (a-z)
+       ;; Commands with !R bindings above are caught first; these are catchalls.
+       [:!Ra :vk_none ["vim-mode" 1]]
+       [:!Rb :vk_none ["vim-mode" 1]]
+       [:!Rc :vk_none ["vim-mode" 1]]
+       [:!Rd :vk_none ["vim-mode" 1]]
+       [:!Re :vk_none ["vim-mode" 1]]
+       [:!Rf :vk_none ["vim-mode" 1]]
+       [:!Rg :vk_none ["vim-mode" 1]]
+       [:!Rh :vk_none ["vim-mode" 1]]
+       [:!Ri :vk_none ["vim-mode" 1]]
+       [:!Rj :vk_none ["vim-mode" 1]]
+       [:!Rk :vk_none ["vim-mode" 1]]
+       [:!Rl :vk_none ["vim-mode" 1]]
+       [:!Rm :vk_none ["vim-mode" 1]]
+       [:!Rn :vk_none ["vim-mode" 1]]
+       [:!Ro :vk_none ["vim-mode" 1]]
+       [:!Rp :vk_none ["vim-mode" 1]]
+       [:!Rq :vk_none ["vim-mode" 1]]
+       [:!Rr :vk_none ["vim-mode" 1]]
+       [:!Rs :vk_none ["vim-mode" 1]]
+       [:!Rt :vk_none ["vim-mode" 1]]
+       [:!Ru :vk_none ["vim-mode" 1]]
+       [:!Rv :vk_none ["vim-mode" 1]]
+       [:!Rw :vk_none ["vim-mode" 1]]
+       [:!Rx :vk_none ["vim-mode" 1]]
+       [:!Ry :vk_none ["vim-mode" 1]]
+       [:!Rz :vk_none ["vim-mode" 1]]
+
        ;; numbers 1–9 (0 is already bound to line-start)
        [:1 :vk_none ["vim-mode" 1]]
        [:2 :vk_none ["vim-mode" 1]]
@@ -529,7 +586,7 @@
        [:8 :vk_none ["vim-mode" 1]]
        [:9 :vk_none ["vim-mode" 1]]
 
-       ;; shift+numbers → symbols  !@#$%^&*()
+       ;; shift+numbers → symbols  !@#$%^&*()  — left shift
        [:!S1 :vk_none ["vim-mode" 1]]
        [:!S2 :vk_none ["vim-mode" 1]]
        [:!S3 :vk_none ["vim-mode" 1]]
@@ -541,6 +598,18 @@
        ;; [:!S8 :vk_none ["vim-mode" 1]]
        [:!S9 :vk_none ["vim-mode" 1]]
        [:!S0 :vk_none ["vim-mode" 1]]
+
+       ;; shift+numbers — right shift (catchalls; !R4/6/8 handled above)
+       [:!R1 :vk_none ["vim-mode" 1]]
+       [:!R2 :vk_none ["vim-mode" 1]]
+       [:!R3 :vk_none ["vim-mode" 1]]
+       [:!R4 :vk_none ["vim-mode" 1]]
+       [:!R5 :vk_none ["vim-mode" 1]]
+       [:!R6 :vk_none ["vim-mode" 1]]
+       [:!R7 :vk_none ["vim-mode" 1]]
+       [:!R8 :vk_none ["vim-mode" 1]]
+       [:!R9 :vk_none ["vim-mode" 1]]
+       [:!R0 :vk_none ["vim-mode" 1]]
 
        ;; punctuation keys (unshifted)
        [:spacebar                  :vk_none ["vim-mode" 1]]
@@ -557,7 +626,7 @@
        [:period                    :vk_none ["vim-mode" 1]]
        [:slash                     :vk_none ["vim-mode" 1]]
 
-       ;; shifted punctuation → _+{}|:"<>?~
+       ;; shifted punctuation → _+{}|:"<>?~  — left shift
        [:!Shyphen                  :vk_none ["vim-mode" 1]]
        [:!Sequal_sign              :vk_none ["vim-mode" 1]]
        [:!Sopen_bracket            :vk_none ["vim-mode" 1]]
@@ -571,6 +640,19 @@
        [:!Speriod                  :vk_none ["vim-mode" 1]]
        ;; !Sslash (? key) handled in vi normal mode block above (backward search)
        ;; [:!Sslash                   :vk_none ["vim-mode" 1]]
+
+       ;; shifted punctuation — right shift catchalls
+       [:!Rhyphen                  :vk_none ["vim-mode" 1]]
+       [:!Requal_sign              :vk_none ["vim-mode" 1]]
+       [:!Ropen_bracket            :vk_none ["vim-mode" 1]]
+       [:!Rclose_bracket           :vk_none ["vim-mode" 1]]
+       [:!Rbackslash               :vk_none ["vim-mode" 1]]
+       [:!Rsemicolon               :vk_none ["vim-mode" 1]]
+       [:!Rquote                   :vk_none ["vim-mode" 1]]
+       [:!Rgrave_accent_and_tilde  :vk_none ["vim-mode" 1]]
+       [:!Rcomma                   :vk_none ["vim-mode" 1]]
+       [:!Rperiod                  :vk_none ["vim-mode" 1]]
+       [:!Rslash                   :vk_none ["vim-mode" 1]]
 
        ;; backspace / forward-delete also modify text — block them
        [:delete_or_backspace :vk_none ["vim-mode" 1]]
