@@ -9,7 +9,9 @@ require("cursor")        -- block cursor + normalizeViCursor
 require("visual_line")   -- vlClearState / viEnterVisualLine / _visualLineKJTap
 require("window")        -- per-window state, watchers, idle, viToggleForWindow
 require("mode")          -- viEnterNormal / viEnterInsert / viEnterAppend / viEnterVisual / viKill
-require("motion")        -- viGoToBOL / viGoToFirstNonWS / viJoinLines / viWordBack
+require("motion")              -- viGoToBOL / viGoToFirstNonWS
+require("commands/cmd_b")      -- viWordBack (b)
+require("commands/cmd_J")      -- viJoinLines (J)
 require("delete")        -- viDeleteLine / dw / de / D / dG / dgg
 require("yank_paste")    -- viYankLine / viVisualYank / viPaste / viPasteBefore
 require("visual")        -- viVisualUpper / Lower / ToggleCase / viToggleCaseChar
