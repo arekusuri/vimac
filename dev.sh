@@ -3,8 +3,8 @@
 #
 # karabiner : GOKU_EDN_CONFIG_FILE points goku at src/karabiner.edn directly
 #             (~/.config/karabiner.edn is never touched)
-# hammerspoon: symlinks ~/.hammerspoon/init.lua -> src/hammerspoon/init.lua
-#             so edits are live instantly -- just reload
+# hammerspoon: symlinks ~/.hammerspoon -> src/hammerspoon/
+#             so ALL Lua files (init.lua + modules) are live instantly
 
 set -euo pipefail
 
@@ -16,8 +16,8 @@ error() { echo -e "${RED}[error]${NC} $*"; exit 1; }
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HS_CLI="/opt/homebrew/bin/hs"
 SRC_EDN="$SCRIPT_DIR/src/karabiner.edn"
-SRC_LUA="$SCRIPT_DIR/src/hammerspoon/init.lua"
-HS_LUA="$HOME/.hammerspoon/init.lua"
+SRC_HS="$SCRIPT_DIR/src/hammerspoon"
+HS_DIR="$HOME/.hammerspoon"
 
 # --- 1. Require goku ---
 if ! command -v goku &>/dev/null; then
@@ -31,15 +31,19 @@ info "Compiling src/karabiner.edn -> ~/.config/karabiner/karabiner.json ..."
 GOKU_EDN_CONFIG_FILE="$SRC_EDN" "$GOKU"
 info "  Done -- Karabiner-Elements activates the new config automatically"
 
-# --- 3. Symlink ~/.hammerspoon/init.lua -> src/hammerspoon/init.lua ---
-mkdir -p "$HOME/.hammerspoon"
-if [[ -L "$HS_LUA" && "$(readlink "$HS_LUA")" == "$SRC_LUA" ]]; then
-  info "~/.hammerspoon/init.lua already symlinked to project -- skipping"
+# --- 3. Symlink ~/.hammerspoon -> src/hammerspoon/ ---
+if [[ -L "$HS_DIR" && "$(readlink "$HS_DIR")" == "$SRC_HS" ]]; then
+  info "~/.hammerspoon already symlinked to project -- skipping"
 else
-  # Remove existing file or stale symlink
-  [[ -e "$HS_LUA" || -L "$HS_LUA" ]] && rm "$HS_LUA"
-  ln -s "$SRC_LUA" "$HS_LUA"
-  info "~/.hammerspoon/init.lua -> $SRC_LUA (symlinked)"
+  if [[ -d "$HS_DIR" && ! -L "$HS_DIR" ]]; then
+    warn "~/.hammerspoon is a real directory -- backing up to ~/.hammerspoon.bak"
+    mv "$HS_DIR" "${HS_DIR}.bak"
+    info "Backed up to ~/.hammerspoon.bak"
+  elif [[ -e "$HS_DIR" || -L "$HS_DIR" ]]; then
+    rm -rf "$HS_DIR"
+  fi
+  ln -s "$SRC_HS" "$HS_DIR"
+  info "~/.hammerspoon -> $SRC_HS (symlinked)"
 fi
 
 # --- 4. Reload Hammerspoon ---
