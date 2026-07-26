@@ -1,6 +1,6 @@
--- motion.lua — cursor motion operations: 0, ^
--- findLineStart, viGoToBOL, viGoToFirstNonWS
--- (viWordBack → commands/cmd_b.lua  |  viJoinLines → commands/cmd_J.lua)
+-- commands/cmd_0_crat.lua — vim `0` and `^` line-start motions
+--   0  (viGoToBOL)       → first character of the line
+--   ^  (viGoToFirstNonWS) → first non-whitespace character of the line
 
 -- ── findLineStart (shared helper) ─────────────────────────────────────────────
 -- Scans backward from pos to find the true start of the current line.
@@ -60,4 +60,3 @@ function viGoToFirstNonWS()
   showBlockCursor()
 end
 
--- viJoinLines and viWordBack live in commands/cmd_J.lua and commands/cmd_b.lua

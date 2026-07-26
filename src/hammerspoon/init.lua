@@ -9,7 +9,7 @@ require("shapes/cursor")     -- block cursor + normalizeViCursor
 require("visual_line")   -- vlClearState / viEnterVisualLine / _visualLineKJTap
 require("session_state") -- per-window state, watchers, idle, viToggleForWindow
 require("mode")          -- viEnterNormal / viEnterInsert / viEnterAppend / viEnterVisual / viKill
-require("motion")              -- viGoToBOL / viGoToFirstNonWS
+require("commands/cmd_0_crat") -- viGoToBOL (0) / viGoToFirstNonWS (^)
 require("commands/cmd_b")      -- viWordBack (b)
 require("commands/cmd_J")      -- viJoinLines (J)
 require("delete")        -- viDeleteLine / dw / de / D / dG / dgg
