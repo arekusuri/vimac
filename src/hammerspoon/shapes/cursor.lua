@@ -61,7 +61,13 @@ function normalizeViCursor()
     return prev == "\n" or prev == "\r" or prev == nil
   end
 
-  if isEmptyLine() then return end
+  if isEmptyLine() then
+    -- Cursor is at P (start of empty line, on the \n char). Move to P+1 so
+    -- viEnterInsert() can safely subtract 1 and land back on this same line.
+    local ch = el:parameterizedAttributeValue("AXStringForRange", {location=pos, length=1})
+    if ch == "\n" or ch == "\r" then applyDelta(1) end
+    return
+  end
 
   -- ── Path 1: AXLineForIndex — native apps (TextEdit, Terminal…) ──────────────
   local _MAX_LINE = 500
@@ -75,7 +81,8 @@ function normalizeViCursor()
       if pos < ls or pos > le then
         -- fall-through to Path 2/3
       elseif le - ls <= 1 then
-        return   -- empty line
+        applyDelta(ls + 1 - pos)  -- empty line: place cursor at right edge of \n
+        return
       else
         local lastVis = le - 1
         local scanned = 0
@@ -94,10 +101,10 @@ function normalizeViCursor()
     el:parameterizedAttributeValue("AXStringForRange", {location = pos-1, length = 1})
   if pos == 0 or prevStr == "\n" or prevStr == "\r" or prevStr == nil or prevStr == "" then
     local nextStr = el:parameterizedAttributeValue("AXStringForRange", {location = pos, length = 1})
-    if nextStr and nextStr ~= "\n" and nextStr ~= "\r" and nextStr ~= "" then
-      applyDelta(1)
+    if nextStr and nextStr ~= "" then
+      applyDelta(1)    -- regular char or \n: right edge of that char
     else
-      applyDelta(-1)
+      applyDelta(-1)   -- end of document: retreat to last visible char
     end
     return
   end

@@ -88,11 +88,14 @@ function viEnterVisual()
 
   -- Pre-select the block char so it's highlighted immediately on v.
   -- Right-edge model: cursor is at N+1; block char is at N = cursor-1.
+  -- Record _visualAnchor = N so viVisualWordBack() (and future visual motions)
+  -- know the fixed anchor position and can always include it in the selection.
   local sys = hs.axuielement.systemWideElement()
   local el  = sys and sys:attributeValue("AXFocusedUIElement")
   local sel = el  and el:attributeValue("AXSelectedTextRange")
   if el and sel then
     local N = sel.location - 1
+    _visualAnchor = N  -- 0-based position of block char (fixed anchor)
     if N >= 0 then
       el:setAttributeValue("AXSelectedTextRange", {location = N, length = 1})
     end

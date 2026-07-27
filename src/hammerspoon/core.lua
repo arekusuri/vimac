@@ -6,11 +6,12 @@
 -- To enable: set _VIMAC_DEBUG = true, then run dev.sh.
 -- To watch:  tail -f /tmp/vimac.log
 _VIMAC_DEBUG = false
-local _logFile = _VIMAC_DEBUG and io.open("/tmp/vimac.log", "a")
 function vlog(msg)
-  if not _logFile then return end
-  _logFile:write(os.date("%H:%M:%S") .. " " .. tostring(msg) .. "\n")
-  _logFile:flush()
+  if not _VIMAC_DEBUG then return end
+  local f = io.open("/tmp/vimac.log", "a")
+  if not f then return end
+  f:write(os.date("%H:%M:%S") .. " " .. tostring(msg) .. "\n")
+  f:close()
 end
 
 -- ── Vim mode state ────────────────────────────────────────────────────────────
@@ -18,6 +19,7 @@ _inVimMode        = false  -- true while in NORMAL mode
 _viEnabledNow     = false  -- is vi currently enabled for the focused window?
 _focusedBundleId  = ""     -- bundle ID of frontmost app
 _visualLineMode   = false  -- true while in V (visual LINE) mode
+_visualAnchor     = nil    -- 0-based char position where visual mode started (block char index)
 _usingFallback    = false  -- block cursor is using the pulsing-dot fallback
 _lastInsertElement = nil   -- AX element focused during the last INSERT session
 _enterNormalTimer  = nil   -- debounce timer inside viEnterNormal / hyper+f
