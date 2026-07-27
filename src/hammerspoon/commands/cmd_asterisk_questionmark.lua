@@ -65,23 +65,14 @@ function viSearchWordUnderCursor()
   end
 
   -- AX path (native text apps, VS Code, terminals)
-  local function ctype(p)
-    if p < 0 then return "none" end
-    local c = el:parameterizedAttributeValue("AXStringForRange", {location=p, length=1})
-    if not c or c == "" then return "none" end
-    if c:match("[%w_]")       then return "letter" end
-    if c:match("[ \t\n\r]")   then return "space"  end
-    return "symbol"
-  end
-
-  local bt = ctype(N)
+  local bt = axCtype(el, N)
   if bt == "space" or bt == "none" then return end
 
   local wStart = N
-  while wStart > 0 and ctype(wStart - 1) == bt do wStart = wStart - 1 end
+  while wStart > 0 and axCtype(el, wStart - 1) == bt do wStart = wStart - 1 end
 
   local wEnd = N + 1
-  while ctype(wEnd) == bt do wEnd = wEnd + 1 end
+  while axCtype(el, wEnd) == bt do wEnd = wEnd + 1 end
 
   local word = el:parameterizedAttributeValue("AXStringForRange",
                  {location = wStart, length = wEnd - wStart})

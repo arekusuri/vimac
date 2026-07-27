@@ -132,10 +132,10 @@
     ;; Same pattern as d-operator: g sets g-pending, second key decides action.
     {:des "g operator (gg → top of doc)"
      :rules [
-       ;; gg → jump to top of document (cmd+up)
-       [:g   [:!Cup_arrow  ["g-pending" 0]]   [["vim-mode" 1] ["g-pending" 1]]]
-       ;; gG → jump to bottom (bonus)
-       [:!Sg [:!Cdown_arrow ["g-pending" 0]]  [["vim-mode" 1] ["g-pending" 1]]]
+       ;; gg → jump to top of document (or line N with count prefix)
+       [:g   ["/opt/homebrew/bin/hs -c 'viGoToBOF()'" ["g-pending" 0]]   [["vim-mode" 1] ["g-pending" 1]]]
+       ;; gG → jump to bottom (alias for G)
+       [:!Sg ["/opt/homebrew/bin/hs -c 'viGoToEOF()'" ["g-pending" 0]]  [["vim-mode" 1] ["g-pending" 1]]]
        ;; Cancel pending but still run normal vi binding for motion keys
        [:h   [:left_arrow   ["g-pending" 0]]  [["vim-mode" 1] ["g-pending" 1]]]
        [:j   [:down_arrow   ["g-pending" 0]]  [["vim-mode" 1] ["g-pending" 1]]]
@@ -294,7 +294,7 @@
        [:l :!Sright_arrow [["vim-mode" 1] ["visual-mode" 1]]]
 
        [:w :!SOright_arrow [["vim-mode" 1] ["visual-mode" 1]]]
-       [:b :!SOleft_arrow  [["vim-mode" 1] ["visual-mode" 1]]]
+       [:b ["/opt/homebrew/bin/hs -c 'viVisualWordBack()'"] [["vim-mode" 1] ["visual-mode" 1]]]
        [:e :!SOright_arrow [["vim-mode" 1] ["visual-mode" 1]]]
 
        [:0   :!SCleft_arrow  [["vim-mode" 1] ["visual-mode" 1]]]  ;; extend to BOL
@@ -375,7 +375,7 @@
        [:!S6 :!CTSOh  ["vim-mode" 1]]  ;; ^ → hyper+h → hs.hotkey catches it instantly
 
        ;; ── Document motion ─────────────────────────────────────
-       [:!Sg :!Cdown_arrow ["vim-mode" 1]]   ;; G  → end of document
+       [:!Sg ["/opt/homebrew/bin/hs -c 'viGoToEOF()'"] ["vim-mode" 1]]   ;; G  → end of document (or line N with count)
        [:g   ["g-pending" 1] ["vim-mode" 1]] ;; g  → start gg sequence (see g-operator block)
 
        ;; ── Search ──────────────────────────────────────────────
@@ -469,7 +469,7 @@
        [:!Rb :!SOleft_arrow  ["vim-mode" 1]]  ;; shift+B (word bwd)
        [:!R4 :!Cright_arrow  ["vim-mode" 1]]  ;; $ → EOL
        [:!R6 :!CTSOh         ["vim-mode" 1]]  ;; ^ → first non-WS
-       [:!Rg :!Cdown_arrow   ["vim-mode" 1]]  ;; G → EOF
+       [:!Rg ["/opt/homebrew/bin/hs -c 'viGoToEOF()'"] ["vim-mode" 1]]  ;; G → EOF (right-shift mirror)
        [:!R8     ["/opt/homebrew/bin/hs -c 'viSearchWordUnderCursor()'"] ["vim-mode" 1]]  ;; *
        [:!Rslash ["/opt/homebrew/bin/hs -c 'viOpenSearchBackward()'"]    ["vim-mode" 1]]  ;; ?
        [:!Rn     ["/opt/homebrew/bin/hs -c 'viSearchPrev()'"]            ["vim-mode" 1]]  ;; N
@@ -577,16 +577,17 @@
        [:!Ry :vk_none ["vim-mode" 1]]
        [:!Rz :vk_none ["vim-mode" 1]]
 
-       ;; numbers 1–9 (0 is already bound to line-start)
-       [:1 :vk_none ["vim-mode" 1]]
-       [:2 :vk_none ["vim-mode" 1]]
-       [:3 :vk_none ["vim-mode" 1]]
-       [:4 :vk_none ["vim-mode" 1]]
-       [:5 :vk_none ["vim-mode" 1]]
-       [:6 :vk_none ["vim-mode" 1]]
-       [:7 :vk_none ["vim-mode" 1]]
-       [:8 :vk_none ["vim-mode" 1]]
-       [:9 :vk_none ["vim-mode" 1]]
+       ;; numbers 1–9 → accumulate count prefix for G/gg (e.g. 5G = go to line 5)
+       ;; (0 is already bound to viGoToBOL so counts with 0 are not supported)
+       [:1 ["/opt/homebrew/bin/hs -c 'viAccumDigit(1)'"] ["vim-mode" 1]]
+       [:2 ["/opt/homebrew/bin/hs -c 'viAccumDigit(2)'"] ["vim-mode" 1]]
+       [:3 ["/opt/homebrew/bin/hs -c 'viAccumDigit(3)'"] ["vim-mode" 1]]
+       [:4 ["/opt/homebrew/bin/hs -c 'viAccumDigit(4)'"] ["vim-mode" 1]]
+       [:5 ["/opt/homebrew/bin/hs -c 'viAccumDigit(5)'"] ["vim-mode" 1]]
+       [:6 ["/opt/homebrew/bin/hs -c 'viAccumDigit(6)'"] ["vim-mode" 1]]
+       [:7 ["/opt/homebrew/bin/hs -c 'viAccumDigit(7)'"] ["vim-mode" 1]]
+       [:8 ["/opt/homebrew/bin/hs -c 'viAccumDigit(8)'"] ["vim-mode" 1]]
+       [:9 ["/opt/homebrew/bin/hs -c 'viAccumDigit(9)'"] ["vim-mode" 1]]
 
        ;; shift+numbers → symbols  !@#$%^&*()  — left shift
        [:!S1 :vk_none ["vim-mode" 1]]

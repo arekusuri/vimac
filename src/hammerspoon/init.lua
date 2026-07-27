@@ -4,6 +4,7 @@
 require("hs.ipc")
 
 require("core")          -- shared globals, vlog, setKaraVars, AX helpers
+require("lib/ax")        -- axChar / axCtype / axLineStart / axLineEnd / axPasteKey
 require("shapes/statusbar")  -- showModeBadge / hideModeBadge / showViOffBadge
 require("shapes/cursor")     -- block cursor + normalizeViCursor
 require("visual_line")   -- vlClearState / viEnterVisualLine / _visualLineKJTap
@@ -12,8 +13,14 @@ require("mode")          -- viEnterNormal / viEnterInsert / viEnterAppend / viEn
 require("commands/cmd_0_caret") -- viGoToBOL (0) / viGoToFirstNonWS (^)
 require("commands/cmd_b")      -- viWordBack (b)
 require("commands/cmd_J")      -- viJoinLines (J)
-require("commands/cmd_d")    -- viDeleteLine / dw / de / D / dG / dgg
-require("commands/cmd_y_p")  -- viYankLine / viVisualYank / viPaste / viPasteBefore
+require("commands/cmd_number_g") -- viAccumDigit / viGetCount / viClearCount / viGoToLine (count prefix for G/gg)
+require("commands/cmd_shift_g")  -- viGoToEOF (G)
+require("commands/cmd_gg")       -- viGoToBOF (gg)
+require("commands/cmd_d")        -- viDeleteWord (dw) / viDeleteEndWord (de) / viDeleteToEOF (dG) / viDeleteToBOF (dgg)
+require("commands/cmd_dd")       -- viDeleteLine (dd)
+require("commands/cmd_shift_d")  -- viDeleteToEOL (D)
+require("commands/cmd_y")    -- viYankLine / viVisualYank
+require("commands/cmd_p")    -- viPaste / viPasteBefore
 require("visual")        -- viVisualUpper / Lower / ToggleCase / viToggleCaseChar
 require("commands/cmd_asterisk_questionmark") -- viSearchWordUnderCursor (*) / viOpenSearchBackward (?) / n / N
 require("commands/cmd_ctrl_f_b_d_u")         -- viScrollPageDown/Up (^f/^b) / viScrollHalfDown/Up (^d/^u)

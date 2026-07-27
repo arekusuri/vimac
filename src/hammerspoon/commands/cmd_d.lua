@@ -1,4 +1,6 @@
--- commands/cmd_d.lua — delete operations: dw, de, D, dd, dG, dgg
+-- commands/cmd_d.lua — delete operations: dw (viDeleteWord), de (viDeleteEndWord),
+--                                         dG (viDeleteToEOF), dgg (viDeleteToBOF)
+-- dd → cmd_dd.lua   D → cmd_shift_d.lua
 
 -- ── nudgeAfterWordDelete (internal helper) ────────────────────────────────────
 -- After dw / de, cmd+x leaves cursor at startN (left-edge of deleted span).
@@ -25,22 +27,13 @@ function viDeleteEndWord()
   local sel = el  and el:attributeValue("AXSelectedTextRange")
 
   if el and sel then
-    local N = sel.location - 1
-
-    local function ctype(p)
-      local c = el:parameterizedAttributeValue("AXStringForRange", {location=p, length=1})
-      if not c or c == "" then return "none" end
-      if c:match("[%w_]")     then return "letter" end
-      if c:match("[ \t\n\r]") then return "space"  end
-      return "symbol"
-    end
-
-    local bt = ctype(N)
+    local N   = sel.location - 1
+    local bt  = axCtype(el, N)
     local endPos = N
     if bt == "letter" or bt == "symbol" then
-      while ctype(endPos) == bt do endPos = endPos + 1 end
+      while axCtype(el, endPos) == bt do endPos = endPos + 1 end
     else
-      while ctype(endPos) == "space" do endPos = endPos + 1 end
+      while axCtype(el, endPos) == "space" do endPos = endPos + 1 end
     end
 
     local ok = el:setAttributeValue("AXSelectedTextRange",
@@ -67,30 +60,20 @@ function viDeleteWord()
   local sel = el  and el:attributeValue("AXSelectedTextRange")
 
   if el and sel then
-    local N = sel.location - 1
-
-    local function ctype(p)
-      local c = el:parameterizedAttributeValue("AXStringForRange", {location=p, length=1})
-      if not c or c == "" then return "none" end
-      if c:match("[%w_]")     then return "letter" end
-      if c:match("[ \t\n\r]") then return "space"  end
-      return "symbol"
-    end
-
-    local bt = ctype(N)
+    local N   = sel.location - 1
+    local bt  = axCtype(el, N)
     local endPos = N
 
     if bt == "letter" or bt == "symbol" then
-      while ctype(endPos) == bt do endPos = endPos + 1 end
+      while axCtype(el, endPos) == bt do endPos = endPos + 1 end
       -- eat trailing horizontal whitespace (NOT newlines)
       while true do
-        local c = el:parameterizedAttributeValue("AXStringForRange",
-                    {location = endPos, length = 1})
+        local c = axChar(el, endPos)
         if not c or (c ~= " " and c ~= "\t") then break end
         endPos = endPos + 1
       end
     else
-      while ctype(endPos) == "space" do endPos = endPos + 1 end
+      while axCtype(el, endPos) == "space" do endPos = endPos + 1 end
     end
 
     local ok = el:setAttributeValue("AXSelectedTextRange",
@@ -108,93 +91,6 @@ function viDeleteWord()
   hs.timer.doAfter(0.05, function() normalizeViCursor(); showBlockCursor() end)
 end
 
--- ── viDeleteToEOL ─────────────────────────────────────────────────────────────
--- D: delete from block char (N inclusive) to EOL.
--- Right-edge model: cursor is at N+1.  Move to N via AX, then shift+cmd+right cuts.
-function viDeleteToEOL()
-  local sys  = hs.axuielement.systemWideElement()
-  local el   = sys and sys:attributeValue("AXFocusedUIElement")
-  local sel  = el  and el:attributeValue("AXSelectedTextRange")
-  local fApp = hs.application.frontmostApplication()
-  vlog("viDeleteToEOL: app=" .. (fApp and fApp:name() or "?") ..
-       " sel=" .. (sel and ("loc="..sel.location) or "nil"))
-  if not fApp then return end
-  if el and sel and sel.location > 0 then
-    el:setAttributeValue("AXSelectedTextRange", {location = sel.location - 1, length = 0})
-  end
-  hs.eventtap.keyStroke({"shift","cmd"}, "right", 200)
-  hs.eventtap.keyStroke({"cmd"}, "x", 200)
-end
-
--- ── viDeleteLine ──────────────────────────────────────────────────────────────
--- dd: delete current line (including its \n); put line text in clipboard.
-function viDeleteLine()
-  local sys = hs.axuielement.systemWideElement()
-  local el  = sys and sys:attributeValue("AXFocusedUIElement")
-  local sel = el  and el:attributeValue("AXSelectedTextRange")
-  if not (el and sel) then return end
-
-  local pos = sel.location
-
-  -- Step 1: find true line start (scan backward to \n or BOD)
-  local lineStart = 0
-  if pos > 0 then
-    local stop = math.max(0, pos - _VL_MAX_SCAN - 1)
-    for i = pos - 1, stop, -1 do
-      local ch = el:parameterizedAttributeValue("AXStringForRange", {location=i, length=1})
-      if not ch or ch == "\n" or ch == "\r" then
-        lineStart = i + 1; break
-      end
-    end
-  end
-
-  -- Step 2: find \n at end of line (or end of doc if last line)
-  local eolPos = nil
-  local eodPos = pos
-  for i = lineStart, lineStart + _VL_MAX_SCAN do
-    local ch = el:parameterizedAttributeValue("AXStringForRange", {location=i, length=1})
-    if not ch or ch == "" then eodPos = i; break end
-    if ch == "\n" or ch == "\r" then eolPos = i; break end
-    eodPos = i + 1
-  end
-
-  -- Step 3: put line text WITH trailing \n into clipboard (signals linewise paste)
-  local contentEnd = eolPos or eodPos
-  if contentEnd > lineStart then
-    local lineText = el:parameterizedAttributeValue("AXStringForRange",
-      {location = lineStart, length = contentEnd - lineStart})
-    if lineText then hs.pasteboard.setContents(lineText .. "\n") end
-  end
-
-  -- Step 4: select the range to delete and remove it
-  local deleteFrom, deleteTo
-  if eolPos then
-    deleteFrom = lineStart
-    deleteTo   = eolPos + 1           -- include the \n
-  else
-    -- Last line — absorb the preceding \n so no orphan blank line remains
-    deleteFrom = math.max(0, lineStart - 1)
-    deleteTo   = eodPos
-  end
-
-  local deleteLen = deleteTo - deleteFrom
-  if deleteLen <= 0 then return end
-
-  el:setAttributeValue("AXSelectedTextRange",
-    {location = deleteFrom, length = deleteLen})
-
-  local fApp = hs.application.frontmostApplication()
-  if fApp then
-    hs.eventtap.event.newKeyEvent({}, "forwarddelete", true) :post(fApp)
-    hs.eventtap.event.newKeyEvent({}, "forwarddelete", false):post(fApp)
-  end
-
-  hs.timer.doAfter(0.08, function()
-    normalizeViCursor()
-    showBlockCursor()
-  end)
-end
-
 -- ── viDeleteToEOF ─────────────────────────────────────────────────────────────
 -- dG: delete from start of current line to end of file (inclusive).
 function viDeleteToEOF()
@@ -206,15 +102,8 @@ function viDeleteToEOF()
   local pos  = sel.location
   local fApp = hs.application.frontmostApplication()
 
-  -- Scan backward to find line start
-  local lineStart = 0
-  for i = pos - 1, math.max(pos - _VL_MAX_SCAN, -1), -1 do
-    if i < 0 then break end
-    local ch = el:parameterizedAttributeValue("AXStringForRange", {location=i, length=1})
-    if not ch or ch == "\n" or ch == "\r" then lineStart = i + 1; break end
-  end
-
-  -- Move cursor to lineStart, then extend selection to EOF
+  -- Find line start, move cursor there, then extend selection to EOF
+  local lineStart = axLineStart(el, pos)
   el:setAttributeValue("AXSelectedTextRange", {location=lineStart, length=0})
   hs.eventtap.event.newKeyEvent({"cmd","shift"}, "down", true) :post(fApp)
   hs.eventtap.event.newKeyEvent({"cmd","shift"}, "down", false):post(fApp)
@@ -247,14 +136,10 @@ function viDeleteToBOF()
   local pos  = sel.location
   local fApp = hs.application.frontmostApplication()
 
-  -- Scan forward to find line end including \n
-  local lineEnd = pos
-  for i = pos, pos + _VL_MAX_SCAN do
-    local ch = el:parameterizedAttributeValue("AXStringForRange", {location=i, length=1})
-    if not ch or ch == "" then lineEnd = i; break end
-    if ch == "\n" or ch == "\r" then lineEnd = i + 1; break end
-    lineEnd = i + 1
-  end
+  -- Find end of current line including the \n
+  local eolIdx = axLineEnd(el, pos)
+  local eolCh  = axChar(el, eolIdx)
+  local lineEnd = (eolCh == "\n" or eolCh == "\r") and (eolIdx + 1) or eolIdx
 
   -- Move cursor to lineEnd, then extend selection to BOF
   el:setAttributeValue("AXSelectedTextRange", {location=lineEnd, length=0})
