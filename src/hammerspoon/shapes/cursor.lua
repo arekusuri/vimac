@@ -1,11 +1,10 @@
 -- shapes/cursor.lua — block cursor overlay + cursor normalisation
 -- Draws a hollow blue rectangle over the character under the vim block cursor.
--- Primary path: macOS Accessibility API (native apps, VS Code, Terminal…).
--- Fallback:     pulsing blue dot at last mouse position (Sublime, Chrome, etc.).
+-- Uses macOS Accessibility API (native apps, VS Code, Terminal…).
+-- When AX is unavailable, nothing is shown (no fallback shape).
 
 local _blockCursor        = nil
 local _blockCursorTimer   = nil
-local _fallbackRetryCount = 0
 local _cursorMoveTimer    = nil
 
 local _padT = 5   -- extra pixels above (taller toward top)
@@ -209,16 +208,6 @@ end
 -- ── updateBlockCursor ─────────────────────────────────────────────────────────
 local function updateBlockCursor()
   if not _blockCursor then return end
-  if _usingFallback then
-    -- Periodically attempt to escape fallback (AX may become available after a delay).
-    _fallbackRetryCount = (_fallbackRetryCount or 0) + 1
-    if _fallbackRetryCount % 2 ~= 0 then return end  -- retry every ~600 ms
-    local ok2, b2 = pcall(getCaretBounds)
-    if ok2 and b2 and b2.h > 0 then
-      showBlockCursor()
-    end
-    return
-  end
   local ok, b = pcall(getCaretBounds)
   if ok and b and b.h > 0 then drawBlock(b) end
 end
@@ -239,7 +228,7 @@ end
 function showBlockCursor()
   if _blockCursorTimer then _blockCursorTimer:stop() end
   if _blockCursor then _blockCursor:hide(); _blockCursor:delete() end
-  _blockCursor = nil; _blockCursorTimer = nil; _usingFallback = false
+  _blockCursor = nil; _blockCursorTimer = nil
 
   local ok, b = pcall(getCaretBounds)
   if ok and b and b.h > 0 then
@@ -247,28 +236,8 @@ function showBlockCursor()
     -- 300 ms safety-net poll (catches mouse clicks, programmatic moves).
     _blockCursorTimer = hs.timer.doEvery(0.3, updateBlockCursor)
   else
-    -- Fallback: pulsing blue dot at last mouse position
-    _usingFallback = true
-    local mp = hs.mouse.absolutePosition()
-    local sz = 12
-    local canvas = hs.canvas.new({ x = mp.x - sz/2, y = mp.y - sz, w = sz, h = sz })
-    canvas:appendElements({
-      type        = "circle",
-      fillColor   = { red = 0.0, green = 0.4, blue = 1.0, alpha = 0.9 },
-      strokeColor = { red = 0.0, green = 0.4, blue = 1.0, alpha = 1.0 },
-      strokeWidth = 1.5,
-    })
-    canvas:level(hs.canvas.windowLevels.overlay)
-    canvas:show()
-    _blockCursor = canvas
-    local phase = 0
-    _blockCursorTimer = hs.timer.doEvery(0.08, function()
-      if not _blockCursor then return end
-      phase = phase + 0.18
-      local a = 0.55 + 0.35 * math.sin(phase)
-      _blockCursor:elementAttribute(1, "fillColor",
-        { red = 0.2, green = 0.9, blue = 0.2, alpha = a })
-    end)
+    -- AX unavailable — show nothing (no fallback dot).
+    
   end
 end
 
@@ -276,7 +245,7 @@ end
 function hideBlockCursor()
   if _blockCursorTimer then _blockCursorTimer:stop(); _blockCursorTimer = nil end
   if _blockCursor then _blockCursor:hide(); _blockCursor:delete(); _blockCursor = nil end
-  _usingFallback = false
+  
 end
 
 -- ── viNudgeCursor ─────────────────────────────────────────────────────────────
