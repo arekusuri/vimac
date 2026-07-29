@@ -5,10 +5,42 @@ local function viVisualCaseChange(transform)
   local sys = hs.axuielement.systemWideElement()
   local el  = sys and sys:attributeValue("AXFocusedUIElement")
   local sel = el  and el:attributeValue("AXSelectedTextRange")
-  if not (el and sel) or sel.length == 0 then
-    vlog("viVisualCaseChange: no selection, bailing"); viEnterNormal(); return
+
+  if not el then
+    vlog("viVisualCaseChange: no element, bailing"); viEnterNormal(); return
   end
 
+  -- ── Clipboard-only path ───────────────────────────────────────────────────
+  -- Used when: AX doesn't report a selection length (sel nil or length==0).
+  -- The visual selection is still live in the app; cmd+c copies it even when
+  -- AXSelectedTextRange.length reports 0 (GPU-rendered text views, some Electron apps).
+  if not sel or sel.length == 0 then
+    vlog("viVisualCaseChange: no AX selection length, trying clipboard-only path")
+    local savedClip = hs.pasteboard.getContents()
+    hs.pasteboard.setContents("")
+    hs.eventtap.keyStroke({"cmd"}, "c", 0)
+    hs.timer.doAfter(0.06, function()
+      local txt = hs.pasteboard.getContents() or ""
+      vlog("viVisualCaseChange: clipboard-only got='" .. txt .. "'")
+      if txt == "" then
+        hs.pasteboard.setContents(savedClip)
+        viEnterNormal(); return
+      end
+      local transformed = transform(txt)
+      hs.pasteboard.setContents(transformed)
+      hs.eventtap.keyStroke({"cmd"}, "v", 0)
+      hs.timer.doAfter(0.06, function()
+        hs.pasteboard.setContents(savedClip)
+        _inVimMode = true; _visualLineMode = false; vlClearState()
+        setKaraVars({["vim-mode"]=1, ["visual-mode"]=0})
+        showModeBadge("  NORMAL  ", {red=0.75, green=0.1, blue=0.1, alpha=0.9})
+        pcall(normalizeViCursor); pcall(showBlockCursor)
+      end)
+    end)
+    return
+  end
+
+  -- ── AX-aware path (sel.length > 0) ───────────────────────────────────────
   local startPos = sel.location
   local selLen   = sel.length
   vlog("viVisualCaseChange: sel loc=" .. startPos .. " len=" .. selLen)
@@ -91,6 +123,25 @@ function viVisualToggleCase()
       else                      return c
       end
     end))
+  end)
+end
+
+-- ── viVisualPaste ─────────────────────────────────────────────────────────────
+-- p in visual mode: replace the live selection with clipboard contents, then
+-- return to NORMAL mode.
+-- cmd+v naturally replaces whatever is selected, so no special AX wrangling needed.
+function viVisualPaste()
+  local fApp = hs.application.frontmostApplication()
+  axPasteKey(fApp)
+  hs.timer.doAfter(0.08, function()
+    _inVimMode = true
+    _visualLineMode = false
+    vlClearState()
+    -- Karabiner already set visual-mode=0 before the hs -c call; mirror it here.
+    setKaraVars({["vim-mode"] = 1, ["visual-mode"] = 0})
+    showModeBadge("  NORMAL  ", {red=0.75, green=0.1, blue=0.1, alpha=0.9})
+    pcall(normalizeViCursor)
+    pcall(showBlockCursor)
   end)
 end
 

@@ -300,6 +300,11 @@
        [:0   :!SCleft_arrow  [["vim-mode" 1] ["visual-mode" 1]]]  ;; extend to BOL
        [:!S4 :!SCright_arrow [["vim-mode" 1] ["visual-mode" 1]]]  ;; extend to EOL
        [:!Sg :!SCdown_arrow  [["vim-mode" 1] ["visual-mode" 1]]]  ;; extend to EOF (G)
+
+       ;; ── p → replace selection with clipboard, exit visual ─────────────
+       ;; cmd+v naturally replaces the live selection; viVisualPaste() exits
+       ;; visual mode and normalizes the cursor back to NORMAL.
+       [:p ["/opt/homebrew/bin/hs -c 'viVisualPaste()'" ["visual-mode" 0]] [["vim-mode" 1] ["visual-mode" 1]]]
      ]}
 
     ;; ─── ENTER VI NORMAL MODE ───────────────────────────────────

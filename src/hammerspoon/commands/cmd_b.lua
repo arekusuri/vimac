@@ -10,6 +10,18 @@
 --   · At the start of a word  → skip whitespace backward, jump to START of previous word
 -- Both letter-runs AND symbol-runs count as words.
 
+-- ── AX reliability probe ──────────────────────────────────────────────────────
+-- AXBoundsForRange and AXSelectedTextRange writes share the same app-side AX
+-- implementation.  If bounds queries fail (square can't display), AX writes are
+-- unreliable too — the app may silently ignore them or return stale cached values.
+-- Use a quick bounds probe to decide which code path to take.
+local function _axIsReliable(el, pos)
+  if not el then return false end
+  local p = (pos and pos > 0) and (pos - 1) or 0
+  local b = el:parameterizedAttributeValue("AXBoundsForRange", {location=p, length=1})
+  return type(b) == "table" and b.h > 2
+end
+
 function viWordBack()
   vlog("WB start loc=" .. tostring(
     (function()
@@ -20,15 +32,14 @@ function viWordBack()
     end)()
   ) .. " app=" .. tostring(_focusedBundleId))
 
-  -- ── AX char-scan path ─────────────────────────────────────────────────────
-  -- Try AXStringForRange first regardless of app (even Chrome).
-  -- _AX_LINE_SKIP_APPS only affects AXLineForIndex; AXStringForRange often works
-  -- in those apps too.  We detect failure by bt=="none" with a valid position.
   local sys = hs.axuielement.systemWideElement()
   local el  = sys and sys:attributeValue("AXFocusedUIElement")
   local sel = el  and el:attributeValue("AXSelectedTextRange")
 
-  if el and sel then
+  -- ── AX char-scan path ─────────────────────────────────────────────────────
+  -- Only attempted when AX is proven reliable (AXBoundsForRange works at the
+  -- cursor position).  Skipped entirely for apps where the square can't display.
+  if el and sel and _axIsReliable(el, sel.location) then
     local N = sel.location - 1   -- right-edge model: block char is before cursor
 
     local bt = axCtype(el, N)
@@ -67,7 +78,7 @@ function viWordBack()
                        {location = target + 1, length = 0})
       vlog("WB AX write ok=" .. tostring(ok))
       if ok then
-        -- Read back to check if the app honoured the write (some normalise to target).
+        -- Readback: some apps normalize to left-edge (actual == target).
         hs.timer.doAfter(0.06, function()
           local s2 = el:attributeValue("AXSelectedTextRange")
           local actual = s2 and s2.location
@@ -86,23 +97,15 @@ function viWordBack()
   end
 
   -- ── OS fallback ───────────────────────────────────────────────────────────
-  -- AXStringForRange unavailable or AX write failed.
+  -- Used when: AX unreliable (square can't display), AXStringForRange unavailable,
+  -- or AX write threw a hard error.
   -- option+left lands at the LEFT edge of the word-start char.
-  -- Nudge right to right-edge so block covers the first letter.
+  -- Nudge right to right-edge so the block covers the first letter.
   vlog("WB fallback: option+left + nudge")
-  local fbEl = el  -- capture for timer closure
-  local fbPre = sel and sel.location
   hs.eventtap.keyStroke({"alt"}, "left", 200)
   hs.timer.doAfter(0.08, function()
-    local s3 = fbEl and fbEl:attributeValue("AXSelectedTextRange")
-    local fbPost = s3 and s3.location
-    vlog("WB fallback: pre=" .. tostring(fbPre) .. " post=" .. tostring(fbPost))
     internalRight()
-    hs.timer.doAfter(0.04, function()
-      local s4 = fbEl and fbEl:attributeValue("AXSelectedTextRange")
-      vlog("WB fallback: after nudge loc=" .. tostring(s4 and s4.location))
-      showBlockCursor()
-    end)
+    hs.timer.doAfter(0.04, function() showBlockCursor() end)
   end)
 end
 
@@ -110,18 +113,19 @@ end
 -- b in visual mode: extend selection backward to start of previous/current word,
 -- always keeping the original block char (_visualAnchor) inside the selection.
 --
--- Why not just shift+option+left?
+-- Why not always use shift+option+left?
 --   viEnterVisual() sets {location=N, length=1} — a forward selection with anchor
 --   at N (left edge of block char). When shift+option+left jumps the active end
 --   from N+1 past N, macOS reverses the anchor, yielding "abc" instead of "abcd".
---   This function uses AX directly so the anchor is never lost.
+--   The AX path avoids this by writing the selection directly.
+--   When AX is unreliable, shift+option+left is used as the best available fallback.
 function viVisualWordBack()
-  -- Try AX char scan first regardless of app (same reasoning as viWordBack).
   local sys = hs.axuielement.systemWideElement()
   local el  = sys and sys:attributeValue("AXFocusedUIElement")
   local sel = el  and el:attributeValue("AXSelectedTextRange")
 
-  if el and sel then
+  -- ── AX char-scan path (reliable AX only) ─────────────────────────────────
+  if el and sel and _axIsReliable(el, sel.location) then
     local N = sel.location  -- visual: left edge of selection is the active cursor
 
     local bt = axCtype(el, N)
@@ -167,18 +171,9 @@ function viVisualWordBack()
     end
   end
 
-  -- OS fallback: AXStringForRange unavailable or AX write failed.
-  -- Move cursor to word start without selection, then extend via AX write.
+  -- ── OS fallback ───────────────────────────────────────────────────────────
+  -- shift+option+left natively extends the selection one word backward.
+  -- Used when AX is unreliable or AXStringForRange is unavailable.
   if not el then return end
-  hs.eventtap.keyStroke({"alt"}, "left", 0)
-  hs.timer.doAfter(0.06, function()
-    local newSel = el:attributeValue("AXSelectedTextRange")
-    if not newSel then return end
-    local wordStart = newSel.location
-    local anchorRight = (_visualAnchor ~= nil) and (_visualAnchor + 1) or (wordStart + 1)
-    if wordStart < anchorRight then
-      el:setAttributeValue("AXSelectedTextRange",
-        {location = wordStart, length = anchorRight - wordStart})
-    end
-  end)
+  hs.eventtap.keyStroke({"alt", "shift"}, "left", 0)
 end
