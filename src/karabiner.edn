@@ -379,6 +379,11 @@
        [:!S4 :!Cright_arrow ["vim-mode" 1]]  ;; $ → end of line
        [:!S6 :!CTSOh  ["vim-mode" 1]]  ;; ^ → hyper+h → hs.hotkey catches it instantly
 
+       ;; ── % → jump to matching bracket ────────────────────────
+       ;; Reads block char via AX; scans forward (open) or backward (close)
+       ;; with nesting depth tracking to find the paired (, ), {, }, [, or ].
+       [:!S5 ["/opt/homebrew/bin/hs -c 'viMatchBracket()'"] ["vim-mode" 1]]  ;; % → match bracket
+
        ;; ── Document motion ─────────────────────────────────────
        [:!Sg ["/opt/homebrew/bin/hs -c 'viGoToEOF()'"] ["vim-mode" 1]]   ;; G  → end of document (or line N with count)
        [:g   ["g-pending" 1] ["vim-mode" 1]] ;; g  → start gg sequence (see g-operator block)
@@ -599,7 +604,8 @@
        [:!S2 :vk_none ["vim-mode" 1]]
        [:!S3 :vk_none ["vim-mode" 1]]
        [:!S4 :vk_none ["vim-mode" 1]]
-       [:!S5 :vk_none ["vim-mode" 1]]
+       ;; !S5 (% key) handled in vi normal mode block above (match bracket)
+       ;; [:!S5 :vk_none ["vim-mode" 1]]
        ;; ^ (shift+6) is handled as a motion above — not blocked here
        [:!S7 :vk_none ["vim-mode" 1]]
        ;; !S8 (* key) handled in vi normal mode block above (word search)

@@ -12,6 +12,7 @@ require("session_state") -- per-window state, watchers, idle, viToggleForWindow
 require("mode")          -- viEnterNormal / viEnterInsert / viEnterAppend / viEnterVisual / viKill
 require("commands/cmd_0_caret") -- viGoToBOL (0) / viGoToFirstNonWS (^)
 require("commands/cmd_b")      -- viWordBack (b)
+require("commands/cmd_percent")  -- viMatchBracket (%)
 require("commands/cmd_J")      -- viJoinLines (J)
 require("commands/cmd_number_g") -- viAccumDigit / viGetCount / viClearCount / viGoToLine (count prefix for G/gg)
 require("commands/cmd_shift_g")  -- viGoToEOF (G)
